@@ -1,0 +1,328 @@
+import { CANVAS_H, CANVAS_W, imageFilterCss, withAlpha } from './editor';
+
+const imageCache = new Map();
+
+function loadImage(src) {
+  if (imageCache.has(src)) return imageCache.get(src);
+  const promise = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      imageCache.delete(src);
+      reject(new Error('Could not read image'));
+    };
+    img.src = src;
+  });
+  imageCache.set(src, promise);
+  return promise;
+}
+
+function roundRectPath(ctx, x, y, w, h, radius) {
+  const r = Math.max(0, Math.min(radius || 0, w / 2, h / 2));
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawBackground(ctx, bg) {
+  if (!bg || bg.type === 'solid') {
+    ctx.fillStyle = bg?.color || '#0b0c10';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    return;
+  }
+  const rad = ((bg.angle - 90) * Math.PI) / 180;
+  const dx = Math.sin(rad);
+  const dy = -Math.cos(rad);
+  const length = Math.abs(CANVAS_W * dx) + Math.abs(CANVAS_H * dy);
+  const cx = CANVAS_W / 2;
+  const cy = CANVAS_H / 2;
+  const gradient = ctx.createLinearGradient(
+    cx - (dx * length) / 2,
+    cy - (dy * length) / 2,
+    cx + (dx * length) / 2,
+    cy + (dy * length) / 2
+  );
+  gradient.addColorStop(0, bg.from);
+  gradient.addColorStop(1, bg.to);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+}
+
+function splitLongWord(ctx, word, maxWidth) {
+  const chunks = [];
+  let chunk = '';
+  for (const char of word) {
+    const next = chunk + char;
+    if (chunk && ctx.measureText(next).width > maxWidth) {
+      chunks.push(chunk);
+      chunk = char;
+    } else {
+      chunk = next;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks.length ? chunks : [''];
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  const paragraphs = text.split('\n');
+  for (const paragraph of paragraphs) {
+    if (paragraph === '') {
+      lines.push('');
+      continue;
+    }
+    const words = paragraph.split(' ').filter(Boolean);
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (!current || ctx.measureText(candidate).width <= maxWidth) {
+        const chunks = splitLongWord(ctx, word, maxWidth);
+        if (!current && chunks.length > 1) {
+          for (let i = 0; i < chunks.length - 1; i += 1) lines.push(chunks[i]);
+          current = chunks[chunks.length - 1];
+        } else {
+          current = candidate;
+        }
+      } else {
+        lines.push(current);
+        const chunks = splitLongWord(ctx, word, maxWidth);
+        if (chunks.length > 1) {
+          for (let i = 0; i < chunks.length - 1; i += 1) lines.push(chunks[i]);
+          current = chunks[chunks.length - 1];
+        } else {
+          current = word;
+        }
+      }
+    }
+    lines.push(current);
+  }
+  return lines;
+}
+
+function drawTextLayer(ctx, layer) {
+  const padding = layer.bgEnabled
+    ? Math.max(0, Math.min(layer.bgPadding, layer.w / 2 - 1, layer.h / 2 - 1))
+    : 0;
+  const contentWidth = Math.max(1, layer.w - padding * 2);
+  const fontSize = Math.max(1, layer.fontSize);
+
+  ctx.font = `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${fontSize}px "${layer.fontFamily}", sans-serif`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${layer.letterSpacing}px`;
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  const content = layer.uppercase ? (layer.text || '').toUpperCase() : layer.text || '';
+  const lines = wrapText(ctx, content, contentWidth);
+  const lineHeight = fontSize * layer.lineHeight;
+  const textHeight = Math.max(1, lines.length) * lineHeight;
+  const widths = lines.map((line) => ctx.measureText(line).width);
+  const maxWidth = Math.max(0, ...widths);
+  const plateWidth = Math.min(layer.w, Math.ceil(maxWidth) + padding * 2);
+  const plateHeight = textHeight + padding * 2;
+  let plateX = 0;
+  if (layer.align === 'center') plateX = (layer.w - plateWidth) / 2;
+  else if (layer.align === 'right') plateX = layer.w - plateWidth;
+  const plateY = (layer.h - plateHeight) / 2;
+
+  if (layer.bgEnabled) {
+    ctx.fillStyle = withAlpha(layer.bgColor, layer.bgOpacity);
+    roundRectPath(ctx, plateX, plateY, plateWidth, plateHeight, layer.bgRadius);
+    ctx.fill();
+  }
+
+  ctx.textAlign = layer.align === 'center' ? 'center' : layer.align === 'right' ? 'right' : 'left';
+  let textX = plateX + padding;
+  if (layer.align === 'center') textX = plateX + plateWidth / 2;
+  else if (layer.align === 'right') textX = plateX + plateWidth - padding;
+
+  const drawLines = (mode) => {
+    lines.forEach((line, index) => {
+      const lineY = plateY + padding + index * lineHeight + lineHeight / 2;
+      if (!line) return;
+      if (mode === 'stroke') ctx.strokeText(line, textX, lineY);
+      else ctx.fillText(line, textX, lineY);
+    });
+  };
+
+  const hasShadow =
+    layer.shadowEnabled &&
+    layer.shadowOpacity > 0 &&
+    (layer.shadowBlur > 0 || layer.shadowX !== 0 || layer.shadowY !== 0);
+
+  ctx.fillStyle = layer.color;
+  if (hasShadow) {
+    ctx.save();
+    ctx.shadowColor = withAlpha(layer.shadowColor, layer.shadowOpacity);
+    ctx.shadowBlur = layer.shadowBlur;
+    ctx.shadowOffsetX = layer.shadowX;
+    ctx.shadowOffsetY = layer.shadowY;
+    drawLines('fill');
+    ctx.restore();
+  }
+
+  if (layer.strokeEnabled && layer.strokeWidth > 0) {
+    ctx.strokeStyle = layer.strokeColor;
+    ctx.lineWidth = layer.strokeWidth;
+    drawLines('stroke');
+  }
+
+  drawLines('fill');
+}
+
+function drawImageLayer(ctx, layer, img) {
+  ctx.save();
+  roundRectPath(ctx, 0, 0, layer.w, layer.h, layer.radius);
+  ctx.clip();
+  ctx.filter = imageFilterCss(layer);
+  ctx.translate(layer.w / 2, layer.h / 2);
+  ctx.scale(layer.flipH ? -1 : 1, layer.flipV ? -1 : 1);
+  ctx.translate(-layer.w / 2, -layer.h / 2);
+
+  const iw = img.naturalWidth || layer.naturalW || layer.w;
+  const ih = img.naturalHeight || layer.naturalH || layer.h;
+  let dw = layer.w;
+  let dh = layer.h;
+  if (layer.fit === 'cover' || layer.fit === 'contain') {
+    const scale =
+      layer.fit === 'cover'
+        ? Math.max(layer.w / iw, layer.h / ih)
+        : Math.min(layer.w / iw, layer.h / ih);
+    dw = iw * scale;
+    dh = ih * scale;
+  }
+  const dx = (layer.w - dw) / 2;
+  const dy = (layer.h - dh) / 2;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.filter = 'none';
+
+  if (layer.overlayOpacity > 0) {
+    ctx.fillStyle = withAlpha(layer.overlayColor, layer.overlayOpacity);
+    ctx.fillRect(0, 0, layer.w, layer.h);
+  }
+  ctx.restore();
+}
+
+function applyLayerTransform(ctx, layer) {
+  const cx = layer.x + layer.w / 2;
+  const cy = layer.y + layer.h / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate((layer.rotation * Math.PI) / 180);
+  ctx.translate(-layer.w / 2, -layer.h / 2);
+}
+
+async function ensureFonts(layers) {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  const loads = [];
+  for (const layer of layers) {
+    if (layer.type !== 'text' || layer.hidden) continue;
+    loads.push(
+      document.fonts
+        .load(
+          `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${Math.max(
+            12,
+            layer.fontSize
+          )}px "${layer.fontFamily}"`
+        )
+        .catch(() => null)
+    );
+  }
+  await Promise.all(loads);
+  // Wait for fonts to be ready with a generous timeout (max 500ms)
+  const fontReady = await Promise.race([
+    document.fonts.ready,
+    new Promise((resolve) => setTimeout(resolve, 500)),
+  ]);
+  try {
+    await fontReady;
+  } catch {
+    /* noop - fonts may be already active */
+  }
+}
+
+export async function renderThumbnail(doc) {
+  await ensureFonts(doc.layers);
+
+  // Wait for text to layout: 2 requestAnimationFrame cycles ~ 33ms each
+  await new Promise((resolve) => {
+    const raf1 = requestAnimationFrame(() => {
+      const raf2 = requestAnimationFrame(resolve);
+    });
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = CANVAS_W;
+  canvas.height = CANVAS_H;
+  const ctx = canvas.getContext('2d');
+
+  drawBackground(ctx, doc.background);
+
+  const images = new Map();
+  await Promise.all(
+    doc.layers
+      .filter((layer) => layer.type === 'image' && !layer.hidden)
+      .map(async (layer) => {
+        try {
+          images.set(layer.id, await loadImage(layer.src));
+        } catch {
+          /* skip broken image */
+        }
+      })
+  );
+
+  // Additional wait for fonts to fully rasterize on canvas
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  for (const layer of doc.layers) {
+    if (layer.hidden) continue;
+    if (layer.type === 'image') {
+      const img = images.get(layer.id);
+      if (!img) continue;
+      ctx.save();
+      ctx.globalAlpha = layer.opacity;
+      applyLayerTransform(ctx, layer);
+      drawImageLayer(ctx, layer, img);
+      ctx.restore();
+    } else if (layer.type === 'text') {
+      ctx.save();
+      ctx.globalAlpha = layer.opacity;
+      applyLayerTransform(ctx, layer);
+      drawTextLayer(ctx, layer);
+      ctx.restore();
+    }
+  }
+
+  // Flush rendering: 2 raf cycles for text/paint to settle
+  await new Promise((resolve) => {
+    const raf1 = requestAnimationFrame(() => {
+      const raf2 = requestAnimationFrame(resolve);
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Could not create PNG'))),
+      'image/png'
+    );
+  });
+}
+
+export async function downloadThumbnail(doc) {
+  const blob = await renderThumbnail(doc);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `frame-thumbnail-${new Date().toISOString().slice(0, 10)}.png`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

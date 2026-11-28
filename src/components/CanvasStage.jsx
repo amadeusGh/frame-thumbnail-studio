@@ -1,0 +1,497 @@
+import { useEffect, useRef, useState } from 'react';
+import { ImagePlus, Scan, Type, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  CANVAS_H,
+  CANVAS_W,
+  backgroundCss,
+  imageFilterCss,
+  textShadowCss,
+  withAlpha,
+} from '../lib/editor';
+
+const HANDLES = [
+  { id: 'nw', hx: -1, hy: -1, cursor: 'nwse-resize' },
+  { id: 'n', hx: 0, hy: -1, cursor: 'ns-resize' },
+  { id: 'ne', hx: 1, hy: -1, cursor: 'nesw-resize' },
+  { id: 'e', hx: 1, hy: 0, cursor: 'ew-resize' },
+  { id: 'se', hx: 1, hy: 1, cursor: 'nwse-resize' },
+  { id: 's', hx: 0, hy: 1, cursor: 'ns-resize' },
+  { id: 'sw', hx: -1, hy: 1, cursor: 'nesw-resize' },
+  { id: 'w', hx: -1, hy: 0, cursor: 'ew-resize' },
+];
+
+function snapMove(x, y, origin, layers, threshold) {
+  const targetsX = [0, CANVAS_W / 2, CANVAS_W];
+  const targetsY = [0, CANVAS_H / 2, CANVAS_H];
+
+  for (const layer of layers) {
+    if (layer.id === origin.id || layer.hidden) continue;
+    targetsX.push(layer.x, layer.x + layer.w / 2, layer.x + layer.w);
+    targetsY.push(layer.y, layer.y + layer.h / 2, layer.y + layer.h);
+  }
+
+  const ownX = [x, x + origin.w / 2, x + origin.w];
+  const ownY = [y, y + origin.h / 2, y + origin.h];
+
+  let bestX = null;
+  let bestY = null;
+
+  for (const own of ownX) {
+    for (const target of targetsX) {
+      const delta = target - own;
+      if (Math.abs(delta) <= threshold && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) {
+        bestX = { delta, target };
+      }
+    }
+  }
+  for (const own of ownY) {
+    for (const target of targetsY) {
+      const delta = target - own;
+      if (Math.abs(delta) <= threshold && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) {
+        bestY = { delta, target };
+      }
+    }
+  }
+
+  return {
+    x: x + (bestX?.delta || 0),
+    y: y + (bestY?.delta || 0),
+    guides: [
+      bestX ? { axis: 'x', pos: bestX.target } : null,
+      bestY ? { axis: 'y', pos: bestY.target } : null,
+    ].filter(Boolean),
+  };
+}
+
+function resizeRect(interaction, point) {
+  const { origin, handle } = interaction;
+  const rad = (origin.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = point.x - interaction.start.x;
+  const dy = point.y - interaction.start.y;
+  const localX = dx * cos + dy * sin;
+  const localY = -dx * sin + dy * cos;
+
+  const minW = origin.type === 'text' ? 100 : 24;
+  const minH = origin.type === 'text' ? 40 : 24;
+  let width = origin.w;
+  let height = origin.h;
+  if (handle.hx !== 0) width = Math.max(minW, origin.w + handle.hx * localX);
+  if (handle.hy !== 0) height = Math.max(minH, origin.h + handle.hy * localY);
+
+  const centerX = origin.x + origin.w / 2;
+  const centerY = origin.y + origin.h / 2;
+  const anchorLocalX = (-handle.hx * origin.w) / 2;
+  const anchorLocalY = (-handle.hy * origin.h) / 2;
+  const anchorX = centerX + anchorLocalX * cos - anchorLocalY * sin;
+  const anchorY = centerY + anchorLocalX * sin + anchorLocalY * cos;
+
+  const offsetX = (-handle.hx * width) / 2;
+  const offsetY = (-handle.hy * height) / 2;
+  const newCenterX = anchorX - (offsetX * cos - offsetY * sin);
+  const newCenterY = anchorY - (offsetX * sin + offsetY * cos);
+
+  return {
+    x: newCenterX - width / 2,
+    y: newCenterY - height / 2,
+    w: width,
+    h: height,
+  };
+}
+
+export default function CanvasStage({
+  doc,
+  selectedId,
+  onSelect,
+  onUpdateLayer,
+  onAddBackground,
+  onAddText,
+  onDropFiles,
+  onEditText,
+}) {
+  const scrollRef = useRef(null);
+  const canvasRef = useRef(null);
+  const layersRef = useRef(doc.layers);
+  const interactionRef = useRef(null);
+  layersRef.current = doc.layers;
+
+  const [fitScale, setFitScale] = useState(0.55);
+  const [zoom, setZoom] = useState(1);
+  const [interaction, setInteraction] = useState(null);
+  const [guides, setGuides] = useState([]);
+  const [dragDepth, setDragDepth] = useState(0);
+  const [dropActive, setDropActive] = useState(false);
+
+  const selectedLayer = doc.layers.find((layer) => layer.id === selectedId) || null;
+  const displayScale = fitScale * zoom;
+  const framesCount = doc.layers.length;
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return undefined;
+    const measure = () => {
+      const width = element.clientWidth - 88;
+      const height = element.clientHeight - 122;
+      const scale = Math.max(0.12, Math.min(width / CANVAS_W, height / CANVAS_H, 1));
+      if (Number.isFinite(scale)) setFitScale(scale);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const stop = (event) => {
+      if (Array.from(event.dataTransfer?.types || []).includes('Files')) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('dragover', stop);
+    window.addEventListener('drop', stop);
+    return () => {
+      window.removeEventListener('dragover', stop);
+      window.removeEventListener('drop', stop);
+    };
+  }, []);
+
+  const pointFromEvent = (event) => {
+    const rect = canvasRef.current.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * CANVAS_W,
+      y: ((event.clientY - rect.top) / rect.height) * CANVAS_H,
+    };
+  };
+
+  const activate = (event, layer, mode, handle = null, cursor = 'grabbing') => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    onSelect(layer.id);
+    const origin = { ...layer };
+    const point = pointFromEvent(event);
+    const centerX = origin.x + origin.w / 2;
+    const centerY = origin.y + origin.h / 2;
+    const pointerAngle =
+      (Math.atan2(point.y - centerY, point.x - centerX) * 180) / Math.PI;
+    interactionRef.current = {
+      mode,
+      layerId: layer.id,
+      pointerId: event.pointerId,
+      start: point,
+      origin,
+      handle,
+      rotationOffset: origin.rotation - (pointerAngle + 90),
+    };
+    setInteraction({ mode, cursor });
+    setGuides([]);
+    try {
+      canvasRef.current.setPointerCapture(event.pointerId);
+    } catch {
+      /* noop */
+    }
+    event.preventDefault();
+  };
+
+  const handlePointerMove = (event) => {
+    const active = interactionRef.current;
+    if (!active || event.pointerId !== active.pointerId) return;
+    event.preventDefault();
+    const point = pointFromEvent(event);
+
+    if (active.mode === 'move') {
+      const rawX = active.origin.x + (point.x - active.start.x);
+      const rawY = active.origin.y + (point.y - active.start.y);
+      const snapped = snapMove(
+        rawX,
+        rawY,
+        active.origin,
+        layersRef.current,
+        7 / Math.max(displayScale, 0.05)
+      );
+      setGuides(snapped.guides);
+      onUpdateLayer(active.layerId, { x: snapped.x, y: snapped.y });
+      return;
+    }
+
+    if (active.mode === 'resize') {
+      setGuides([]);
+      onUpdateLayer(active.layerId, resizeRect(active, point));
+      return;
+    }
+
+    if (active.mode === 'rotate') {
+      const centerX = active.origin.x + active.origin.w / 2;
+      const centerY = active.origin.y + active.origin.h / 2;
+      const angle = (Math.atan2(point.y - centerY, point.x - centerX) * 180) / Math.PI;
+      let rotation = angle + 90 + active.rotationOffset;
+      if (event.shiftKey) rotation = Math.round(rotation / 15) * 15;
+      onUpdateLayer(active.layerId, { rotation: Math.round(rotation * 10) / 10 });
+    }
+  };
+
+  const endInteraction = (event) => {
+    const active = interactionRef.current;
+    if (!active) return;
+    if (event?.pointerId !== undefined && event.pointerId !== active.pointerId) return;
+    interactionRef.current = null;
+    setInteraction(null);
+    setGuides([]);
+    try {
+      if (event && canvasRef.current?.hasPointerCapture(event.pointerId)) {
+        canvasRef.current.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      /* noop */
+    }
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setDragDepth(0);
+    setDropActive(false);
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (files.length) onDropFiles(files);
+  };
+
+  const renderLayer = (layer) => {
+    if (layer.hidden) return null;
+    const style = {
+      left: layer.x,
+      top: layer.y,
+      width: layer.w,
+      height: layer.h,
+      transform: `rotate(${layer.rotation}deg)`,
+      opacity: layer.opacity,
+    };
+
+    if (layer.type === 'text') {
+      const justify =
+        layer.align === 'left' ? 'flex-start' : layer.align === 'right' ? 'flex-end' : 'center';
+      return (
+        <div
+          key={layer.id}
+          className={`canvas-layer text-layer ${selectedId === layer.id ? 'is-selected' : ''}`}
+          style={{ ...style, justifyContent: justify }}
+          onPointerDown={(event) => activate(event, layer, 'move')}
+          onDoubleClick={() => onEditText(layer.id)}
+        >
+          <div
+            className="text-inner"
+            style={{
+              fontFamily: `"${layer.fontFamily}", sans-serif`,
+              fontSize: layer.fontSize,
+              fontWeight: layer.fontWeight,
+              fontStyle: layer.italic ? 'italic' : 'normal',
+              lineHeight: layer.lineHeight,
+              letterSpacing: `${layer.letterSpacing}px`,
+              color: layer.color,
+              textAlign: layer.align,
+              textTransform: layer.uppercase ? 'uppercase' : 'none',
+              background: layer.bgEnabled ? withAlpha(layer.bgColor, layer.bgOpacity) : 'transparent',
+              padding: layer.bgEnabled ? `${layer.bgPadding}px` : 0,
+              borderRadius: layer.bgEnabled ? `${layer.bgRadius}px` : 0,
+              WebkitTextStroke: layer.strokeEnabled
+                ? `${layer.strokeWidth}px ${layer.strokeColor}`
+                : undefined,
+              textShadow: textShadowCss(layer),
+            }}
+          >
+            {layer.text || ' '}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={layer.id}
+        className={`canvas-layer image-layer ${selectedId === layer.id ? 'is-selected' : ''}`}
+        style={{ ...style, borderRadius: layer.radius }}
+        onPointerDown={(event) => activate(event, layer, 'move')}
+      >
+        <img
+          src={layer.src}
+          alt=""
+          draggable={false}
+          style={{
+            objectFit: layer.fit,
+            filter: imageFilterCss(layer),
+            transform: `scale(${layer.flipH ? -1 : 1}, ${layer.flipV ? -1 : 1})`,
+          }}
+        />
+        {layer.overlayOpacity > 0 ? (
+          <span
+            className="image-overlay"
+            style={{ background: withAlpha(layer.overlayColor, layer.overlayOpacity) }}
+          />
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <section
+      className="stage-area"
+      onDragEnter={(event) => {
+        if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+        event.preventDefault();
+        setDragDepth((depth) => depth + 1);
+        setDropActive(true);
+      }}
+      onDragOver={(event) => {
+        if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={() => {
+        setDragDepth((depth) => {
+          const next = Math.max(0, depth - 1);
+          if (next === 0) setDropActive(false);
+          return next;
+        });
+      }}
+      onDrop={handleDrop}
+    >
+      <div className="stage-scroll" ref={scrollRef}>
+        <div className="stage-frame-wrap">
+          <div
+            className="stage-frame"
+            style={{ width: CANVAS_W * displayScale, height: CANVAS_H * displayScale }}
+          >
+            <div
+              className={`canvas ${interaction ? 'is-interacting' : ''}`}
+              ref={canvasRef}
+              data-mode={interaction?.mode || ''}
+              style={{
+                width: CANVAS_W,
+                height: CANVAS_H,
+                transform: `scale(${displayScale})`,
+                cursor: interaction?.cursor,
+                '--inv-scale': 1 / displayScale,
+              }}
+              onPointerMove={handlePointerMove}
+              onPointerUp={endInteraction}
+              onPointerCancel={endInteraction}
+            >
+              <div
+                className="canvas-clip"
+                style={{ background: backgroundCss(doc.background) }}
+                onPointerDown={(event) => {
+                  if (event.target === event.currentTarget) onSelect(null);
+                }}
+              >
+                {doc.layers.map(renderLayer)}
+              </div>
+
+              {guides.map((guide, index) =>
+                guide.axis === 'x' ? (
+                  <div key={`x-${index}`} className="snap-guide vertical" style={{ left: guide.pos }} />
+                ) : (
+                  <div key={`y-${index}`} className="snap-guide horizontal" style={{ top: guide.pos }} />
+                )
+              )}
+
+              {selectedLayer && !selectedLayer.hidden ? (
+                <div
+                  className="selection"
+                  style={{
+                    left: selectedLayer.x,
+                    top: selectedLayer.y,
+                    width: selectedLayer.w,
+                    height: selectedLayer.h,
+                    transform: `rotate(${selectedLayer.rotation}deg)`,
+                  }}
+                >
+                  <div className="selection-border" />
+                  <div className="rotate-stem" />
+                  <button
+                    type="button"
+                    className="rotate-handle"
+                    title="Rotate · Shift = 15° steps"
+                    aria-label="Rotate layer"
+                    onPointerDown={(event) =>
+                      activate(event, selectedLayer, 'rotate', null, 'grabbing')
+                    }
+                  />
+                  {HANDLES.map((handle) => (
+                    <button
+                      key={handle.id}
+                      type="button"
+                      className={`resize-handle handle-${handle.id}`}
+                      style={{ cursor: handle.cursor }}
+                      aria-label={`Resize: ${handle.id}`}
+                      onPointerDown={(event) =>
+                        activate(event, selectedLayer, 'resize', handle, handle.cursor)
+                      }
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {framesCount === 0 ? (
+        <div className="empty-state">
+          <div className="empty-card">
+            <span className="empty-kicker">16:9 · 1280 × 720</span>
+            <h2>Build a thumbnail in minutes</h2>
+            <p>Add a background, a bold headline and a couple of accents.</p>
+            <div className="empty-actions">
+              <button type="button" className="btn btn-primary" onClick={onAddBackground}>
+                <ImagePlus size={15} /> Upload background
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={onAddText}>
+                <Type size={15} /> Add text
+              </button>
+            </div>
+            <span className="empty-hint">…or drop an image right onto the canvas</span>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="zoom-pill">
+        <button
+          type="button"
+          className="icon-btn"
+          title="Zoom out"
+          onClick={() => setZoom((value) => Math.max(0.25, value / 1.2))}
+        >
+          <ZoomOut size={15} />
+        </button>
+        <button
+          type="button"
+          className="zoom-value"
+          title="Reset zoom"
+          onClick={() => setZoom(1)}
+        >
+          {Math.round(displayScale * 100)}%
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title="Zoom in"
+          onClick={() => setZoom((value) => Math.min(4, value * 1.2))}
+        >
+          <ZoomIn size={15} />
+        </button>
+        <span className="zoom-divider" />
+        <button type="button" className="icon-btn" title="Fit to window" onClick={() => setZoom(1)}>
+          <Scan size={14} />
+        </button>
+      </div>
+
+      {dropActive ? (
+        <div className="drop-overlay">
+          <div className="drop-card">
+            <ImagePlus size={26} />
+            <strong>Add image</strong>
+            <span>Release to place it on the canvas</span>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

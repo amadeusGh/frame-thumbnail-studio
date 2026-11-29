@@ -13,7 +13,9 @@ import {
   BringToFront,
   CaseUpper,
   Copy,
+  Crop,
   Dices,
+  Expand,
   FlipHorizontal2,
   FlipVertical2,
   Image as ImageIcon,
@@ -30,6 +32,7 @@ import {
   FONT_WEIGHTS,
   GRADIENT_PRESETS,
   SOLID_PRESETS,
+  isCropped,
 } from '../lib/editor';
 import { ColorField, NumberField, Section, Segmented, Slider, Switch } from './ui';
 
@@ -415,6 +418,8 @@ function ImageInspector({
   onBringToFront,
   onSendToBack,
   onMakeBackground,
+  onFillCanvas,
+  onStartCrop,
 }) {
   const set = (patch) => onUpdateLayer(layer.id, patch);
   const setFilter = (key, value) => set({ filters: { ...layer.filters, [key]: value } });
@@ -436,14 +441,40 @@ function ImageInspector({
             <small>Stretch to fill the canvas and send it to the back</small>
           </span>
         </button>
+        <button
+          type="button"
+          className="btn btn-secondary feature-btn"
+          onClick={() => onFillCanvas(layer.id)}
+        >
+          <Expand size={15} />
+          <span>
+            <b>Fill canvas</b>
+            <small>Resize the frame to 1280 × 720 in place</small>
+          </span>
+        </button>
         <div className="meta-row">
-          <span>{Math.round(layer.naturalW)} × {Math.round(layer.naturalH)} px</span>
+          <span>
+            {Math.round(layer.naturalW)} × {Math.round(layer.naturalH)} px
+          </span>
+          <span className="dot-sep" />
+          <span>{isCropped(layer) ? 'Cropped' : 'Full image'}</span>
           <span className="dot-sep" />
           <span>{layer.name}</span>
         </div>
       </Section>
 
       <Section title="Framing">
+        <button
+          type="button"
+          className="btn btn-secondary feature-btn"
+          onClick={() => onStartCrop(layer.id)}
+        >
+          <Crop size={15} />
+          <span>
+            <b>Crop image</b>
+            <small>Trim the photo and lock an aspect ratio</small>
+          </span>
+        </button>
         <Segmented
           value={layer.fit}
           onChange={(value) => set({ fit: value })}
@@ -699,6 +730,8 @@ export default function Inspector({
   onBringToFront,
   onSendToBack,
   onMakeBackground,
+  onFillCanvas,
+  onStartCrop,
   onClearCanvas,
   layersCount,
 }) {
@@ -745,6 +778,8 @@ export default function Inspector({
                 onBringToFront={onBringToFront}
                 onSendToBack={onSendToBack}
                 onMakeBackground={onMakeBackground}
+                onFillCanvas={onFillCanvas}
+                onStartCrop={onStartCrop}
               />
             )}
           </div>

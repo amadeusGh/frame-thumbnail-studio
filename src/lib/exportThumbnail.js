@@ -1,8 +1,14 @@
-import { CANVAS_H, CANVAS_W, imageFilterCss, withAlpha } from './editor';
+import {
+  CANVAS_H,
+  CANVAS_W,
+  imageFilterCss,
+  imagePlacement,
+  withAlpha,
+} from './editor';
 
 const imageCache = new Map();
 
-function loadImage(src) {
+export function loadImage(src) {
   if (imageCache.has(src)) return imageCache.get(src);
   const promise = new Promise((resolve, reject) => {
     const img = new Image();
@@ -15,6 +21,34 @@ function loadImage(src) {
   });
   imageCache.set(src, promise);
   return promise;
+}
+
+/**
+ * Rotates an image by 90° steps and returns a new data URL plus dimensions.
+ * The result is re-encoded so it stays portable inside project files.
+ */
+export async function rotateImageData(src, direction = 1) {
+  const img = await loadImage(src);
+  const iw = img.naturalWidth || 1;
+  const ih = img.naturalHeight || 1;
+  const swap = Math.abs(direction) % 2 === 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = swap ? ih : iw;
+  canvas.height = swap ? iw : ih;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not rotate image');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((direction * Math.PI) / 2);
+  ctx.drawImage(img, -iw / 2, -ih / 2);
+
+  const keepAlpha = /^data:image\/(png|webp|gif)/i.test(src) || !/^data:image\//i.test(src);
+  let output;
+  try {
+    output = canvas.toDataURL(keepAlpha ? 'image/png' : 'image/jpeg', 0.92);
+  } catch {
+    throw new Error('This image cannot be rotated');
+  }
+  return { src: output, w: canvas.width, h: canvas.height };
 }
 
 function roundRectPath(ctx, x, y, w, h, radius) {
@@ -179,6 +213,7 @@ function drawTextLayer(ctx, layer) {
 }
 
 function drawImageLayer(ctx, layer, img) {
+  const placement = imagePlacement(layer);
   ctx.save();
   roundRectPath(ctx, 0, 0, layer.w, layer.h, layer.radius);
   ctx.clip();
@@ -186,22 +221,7 @@ function drawImageLayer(ctx, layer, img) {
   ctx.translate(layer.w / 2, layer.h / 2);
   ctx.scale(layer.flipH ? -1 : 1, layer.flipV ? -1 : 1);
   ctx.translate(-layer.w / 2, -layer.h / 2);
-
-  const iw = img.naturalWidth || layer.naturalW || layer.w;
-  const ih = img.naturalHeight || layer.naturalH || layer.h;
-  let dw = layer.w;
-  let dh = layer.h;
-  if (layer.fit === 'cover' || layer.fit === 'contain') {
-    const scale =
-      layer.fit === 'cover'
-        ? Math.max(layer.w / iw, layer.h / ih)
-        : Math.min(layer.w / iw, layer.h / ih);
-    dw = iw * scale;
-    dh = ih * scale;
-  }
-  const dx = (layer.w - dw) / 2;
-  const dy = (layer.h - dh) / 2;
-  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.drawImage(img, placement.left, placement.top, placement.width, placement.height);
   ctx.filter = 'none';
 
   if (layer.overlayOpacity > 0) {

@@ -1,6 +1,43 @@
-import { Download, Frame, Redo2, Undo2 } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  EyeOff,
+  FilePlus,
+  FolderOpen,
+  Frame,
+  Redo2,
+  Save,
+  Undo2,
+} from 'lucide-react';
 
-export default function TopBar({ canUndo, canRedo, onUndo, onRedo, onExport, exporting }) {
+const SAVE_LABELS = {
+  loading: 'Loading…',
+  saving: 'Saving…',
+  saved: 'Saved',
+  error: 'Not saved',
+};
+
+const SAVE_TITLES = {
+  loading: 'Looking for a saved project…',
+  saving: 'Saving to this browser…',
+  saved: 'Autosaved in this browser',
+  error: 'Autosave failed — save a project file to keep your work',
+};
+
+export default function TopBar({
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onExport,
+  exporting,
+  onNewProject,
+  onOpenProject,
+  onSaveProject,
+  saveState,
+  preview,
+  onTogglePreview,
+}) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -21,6 +58,55 @@ export default function TopBar({ canUndo, canRedo, onUndo, onRedo, onExport, exp
       </div>
 
       <div className="topbar-actions">
+        <div className="project-group" role="group" aria-label="Project">
+          <button
+            type="button"
+            className="icon-btn"
+            title="New project"
+            aria-label="New project"
+            onClick={onNewProject}
+          >
+            <FilePlus size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Open project (.json)"
+            aria-label="Open project"
+            onClick={onOpenProject}
+          >
+            <FolderOpen size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Save project (.json)"
+            aria-label="Save project"
+            onClick={onSaveProject}
+          >
+            <Save size={15} />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className={`btn btn-secondary preview-toggle ${preview ? 'active' : ''}`}
+          title="Toggle the YouTube interface preview"
+          aria-pressed={preview}
+          onClick={onTogglePreview}
+        >
+          {preview ? <EyeOff size={15} /> : <Eye size={15} />}
+          <span>Preview</span>
+        </button>
+
+        <span
+          className={`save-state ${saveState || 'saved'}`}
+          title={SAVE_TITLES[saveState] || SAVE_TITLES.saved}
+        >
+          <span className="save-dot" />
+          {SAVE_LABELS[saveState] || SAVE_LABELS.saved}
+        </span>
+
         <div className="history-group">
           <button
             type="button"

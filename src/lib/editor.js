@@ -28,6 +28,15 @@ export const DEFAULT_FILTERS = {
   sepia: 0,
 };
 
+export const DEFAULT_CROP = { x: 0, y: 0, w: 1, h: 1 };
+
+export const CROP_RATIOS = [
+  { value: 'free', label: 'Free' },
+  { value: 1, label: '1:1' },
+  { value: 4 / 5, label: '4:5' },
+  { value: 16 / 9, label: '16:9' },
+];
+
 export const DEFAULT_BACKGROUND = {
   type: 'gradient',
   color: '#0b0c10',
@@ -75,6 +84,71 @@ export function uid() {
 
 export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+export function normalizeCrop(crop) {
+  if (!crop || typeof crop !== 'object') return { ...DEFAULT_CROP };
+  const x = clamp(Number(crop.x) || 0, 0, 0.99);
+  const y = clamp(Number(crop.y) || 0, 0, 0.99);
+  const w = clamp(Number(crop.w) || 1, 0.01, 1 - x);
+  const h = clamp(Number(crop.h) || 1, 0.01, 1 - y);
+  return { x, y, w, h };
+}
+
+export function isCropped(layer) {
+  if (!layer || !layer.crop) return false;
+  const crop = layer.crop;
+  return (
+    (crop.x || 0) > 0.0001 ||
+    (crop.y || 0) > 0.0001 ||
+    (crop.w ?? 1) < 0.9999 ||
+    (crop.h ?? 1) < 0.9999
+  );
+}
+
+/**
+ * Maps a (possibly cropped) image into a layer box using the layer fit mode.
+ * Returns the position and size the full source image should be drawn at,
+ * so the cropped region lands inside the layer box.
+ */
+export function imagePlacement(layer) {
+  const crop = normalizeCrop(layer.crop);
+  const naturalW = Math.max(1, layer.naturalW || layer.w || 1);
+  const naturalH = Math.max(1, layer.naturalH || layer.h || 1);
+  const cropW = Math.max(1, crop.w * naturalW);
+  const cropH = Math.max(1, crop.h * naturalH);
+
+  let scaleX;
+  let scaleY;
+  if (layer.fit === 'fill') {
+    scaleX = layer.w / cropW;
+    scaleY = layer.h / cropH;
+  } else {
+    const scale =
+      layer.fit === 'contain'
+        ? Math.min(layer.w / cropW, layer.h / cropH)
+        : Math.max(layer.w / cropW, layer.h / cropH);
+    scaleX = scale;
+    scaleY = scale;
+  }
+
+  const width = naturalW * scaleX;
+  const height = naturalH * scaleY;
+  const drawnW = cropW * scaleX;
+  const drawnH = cropH * scaleY;
+  const dx = (layer.w - drawnW) / 2;
+  const dy = (layer.h - drawnH) / 2;
+
+  return {
+    left: dx - crop.x * naturalW * scaleX,
+    top: dy - crop.y * naturalH * scaleY,
+    width,
+    height,
+    drawnW,
+    drawnH,
+    dx,
+    dy,
+  };
 }
 
 export function hexToRgb(hex) {
@@ -194,12 +268,14 @@ export function createImageLayer(src, naturalW, naturalH, overrides = {}) {
     naturalH: naturalH || CANVAS_H,
     fit: 'cover',
     radius: 0,
+    crop: { ...DEFAULT_CROP },
     overlayColor: '#000000',
     overlayOpacity: 0,
     flipH: false,
     flipV: false,
     ...overrides,
   };
+  layer.crop = normalizeCrop(layer.crop);
   layer.filters = { ...DEFAULT_FILTERS, ...(overrides.filters || {}) };
   return layer;
 }

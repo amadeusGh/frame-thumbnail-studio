@@ -99,6 +99,23 @@ export function useHistory(initial) {
     [seal, sync]
   );
 
+  /**
+   * Replaces the document without creating a history step. Used when a
+   * restored or imported project becomes the new baseline.
+   */
+  const replace = useCallback(
+    (next) => {
+      seal();
+      pastRef.current = [];
+      futureRef.current = [];
+      pendingRef.current = null;
+      docRef.current = next;
+      setDoc(next);
+      sync();
+    },
+    [seal, sync]
+  );
+
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -106,5 +123,5 @@ export function useHistory(initial) {
     []
   );
 
-  return { doc, update, undo, redo, reset, ...flags };
+  return { doc, update, undo, redo, reset, replace, ...flags };
 }

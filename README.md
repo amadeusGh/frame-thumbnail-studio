@@ -15,9 +15,11 @@
 
 ## Overview
 
-**frame.** is a minimalist thumbnail studio that runs entirely in the browser. Compose a 1280 × 720 YouTube preview from images and text, fine-tune every layer, and export a ready-to-upload PNG — no account, backend, or server-side upload required.
+**frame.** is a minimalist thumbnail studio that runs entirely in the browser. Compose a 1280 × 720 YouTube preview from images and text, fine-tune every layer, preview it inside a mock YouTube interface, and export a ready-to-upload PNG — no account, backend, or server-side upload required.
 
 The editor is built around a single idea: a background image is not a special entity. It is just a layer that fills the canvas and sits at the bottom of the stack.
+
+Work is autosaved locally as you edit, so a reload never loses your composition.
 
 ## Features
 
@@ -52,10 +54,27 @@ The editor is built around a single idea: a background image is not a special en
 ### Images
 
 - Cover, fit, and stretch framing modes.
+- Non-destructive crop dialog with a draggable frame and Free, 1:1, 4:5, and 16:9 aspect ratios.
+- Rotate the image 90° left or right while cropping.
+- **Fill canvas** resizes the frame to the full 1280 × 720 artboard in place.
 - Rounded corners.
 - Horizontal and vertical flip.
 - Filters: brightness, contrast, saturation, hue, blur, grayscale, and sepia.
 - Color overlay for darkening or tinting busy backgrounds.
+
+### YouTube preview
+
+- Toggle a YouTube interface overlay directly over the canvas: title, channel avatar, view count, and duration badge.
+- **Desktop** and **Mobile 1:1** modes, including the mobile feed crop guide.
+- The overlay is a DOM-only layer and never appears in the exported PNG.
+
+### Projects and autosave
+
+- Every change is autosaved to IndexedDB in the current browser.
+- The last project is restored automatically when you reopen the app.
+- **New**, **Open**, and **Save** project actions live in the top bar.
+- Projects are portable `.json` files with embedded images, so a composition can be backed up or moved to another browser.
+- A small status indicator shows **Saving…**, **Saved**, or **Not saved**.
 
 ### Layers and history
 
@@ -68,7 +87,7 @@ The editor is built around a single idea: a background image is not a special en
 
 - Exports a **1280 × 720 PNG** at full canvas resolution.
 - Rendering is done with the Canvas 2D API, not a DOM screenshot, so the output is crisp and predictable.
-- Text, shadows, outlines, background plates, image filters, flips, and rounded corners are reproduced in the exported file.
+- Text, shadows, outlines, background plates, image crops, filters, flips, and rounded corners are reproduced in the exported file.
 - The download is named with the current date: `frame-thumbnail-YYYY-MM-DD.png`.
 
 ## Tech stack
@@ -81,6 +100,7 @@ The editor is built around a single idea: a background image is not a special en
 | Styling | Hand-written CSS with custom properties |
 | Export | Canvas 2D API |
 | State | Local React state + a small undo/redo store |
+| Autosave | IndexedDB (localStorage fallback) |
 | Backend | None |
 
 ## Getting started
@@ -116,7 +136,8 @@ The optimized build is written to `dist/`.
 2. **Add a headline.** Click **Text**, type your title, then adjust the font, size, weight, color, and shadow.
 3. **Add supporting elements.** Upload additional images as stickers or accents. Use **Set as background** to promote any image to a full-canvas layer.
 4. **Arrange the composition.** Drag layers on the canvas, resize with the handles, and use the alignment buttons or arrow keys for precision.
-5. **Export.** Click **Download PNG** and upload the result to YouTube.
+5. **Check the preview.** Toggle **Preview** to see the title, avatar, and duration overlay, then switch between Desktop and Mobile 1:1.
+6. **Export.** Click **Download PNG** and upload the result to YouTube. Use **Save project** if you want a portable `.json` backup.
 
 ## Keyboard shortcuts
 
@@ -125,6 +146,8 @@ The optimized build is written to `dist/`.
 | Undo | `Ctrl` / `Cmd` + `Z` |
 | Redo | `Ctrl` / `Cmd` + `Shift` + `Z` or `Ctrl` / `Cmd` + `Y` |
 | Export PNG | `Ctrl` / `Cmd` + `S` |
+| Save project (.json) | `Ctrl` / `Cmd` + `Shift` + `S` |
+| Open project (.json) | `Ctrl` / `Cmd` + `O` |
 | Duplicate selected layer | `Ctrl` / `Cmd` + `D` |
 | Delete selected layer | `Delete` or `Backspace` |
 | Nudge selected layer | Arrow keys |
@@ -139,14 +162,16 @@ frame-thumbnail-studio/
 │   └── preview.png
 ├── src/
 │   ├── components/
-│   │   ├── CanvasStage.jsx    # Canvas rendering, drag, resize, rotate, snapping
+│   │   ├── CanvasStage.jsx    # Canvas rendering, drag, resize, rotate, snapping, preview
+│   │   ├── CropDialog.jsx     # Draggable crop frame, aspect ratios, 90° rotation
 │   │   ├── Inspector.jsx      # Text, image, and canvas property panels
 │   │   ├── LayersPanel.jsx    # Layer list, visibility, and ordering
-│   │   ├── TopBar.jsx         # Brand, history controls, export button
+│   │   ├── TopBar.jsx         # Brand, projects, preview, history, export
 │   │   └── ui.jsx             # Reusable controls: sliders, color fields, switches
 │   ├── lib/
-│   │   ├── editor.js          # Layer model, fonts, presets, CSS helpers
-│   │   ├── exportThumbnail.js # Canvas 2D renderer and PNG download
+│   │   ├── editor.js          # Layer model, crop math, fonts, presets, CSS helpers
+│   │   ├── exportThumbnail.js # Canvas 2D renderer, image rotation, PNG download
+│   │   ├── storage.js         # IndexedDB autosave and .json project files
 │   │   └── useHistory.js      # Grouped undo/redo store
 │   ├── App.jsx                # Application state and keyboard shortcuts
 │   ├── main.jsx               # React entry point
@@ -170,7 +195,7 @@ frame-thumbnail-studio/
 
 ## Privacy
 
-All image processing and PNG generation happen locally in the browser. Files are read with the `FileReader` API and rendered to an offscreen canvas — nothing is sent to a server.
+All image processing, autosave, and PNG generation happen locally in the browser. Files are read with the `FileReader` API, rendered to an offscreen canvas, and autosaved to IndexedDB — nothing is sent to a server.
 
 ## License
 

@@ -5,6 +5,7 @@ import {
   CANVAS_W,
   backgroundCss,
   imageFilterCss,
+  imagePlacement,
   textShadowCss,
   withAlpha,
 } from '../lib/editor';
@@ -103,6 +104,10 @@ function resizeRect(interaction, point) {
 export default function CanvasStage({
   doc,
   selectedId,
+  preview,
+  previewMode,
+  hydrating,
+  onPreviewModeChange,
   onSelect,
   onUpdateLayer,
   onAddBackground,
@@ -303,6 +308,8 @@ export default function CanvasStage({
       );
     }
 
+    const placement = imagePlacement(layer);
+
     return (
       <div
         key={layer.id}
@@ -310,16 +317,28 @@ export default function CanvasStage({
         style={{ ...style, borderRadius: layer.radius }}
         onPointerDown={(event) => activate(event, layer, 'move')}
       >
-        <img
-          src={layer.src}
-          alt=""
-          draggable={false}
+        <div
+          className="image-crop"
           style={{
-            objectFit: layer.fit,
-            filter: imageFilterCss(layer),
             transform: `scale(${layer.flipH ? -1 : 1}, ${layer.flipV ? -1 : 1})`,
           }}
-        />
+        >
+          <img
+            src={layer.src}
+            alt=""
+            draggable={false}
+            style={{
+              position: 'absolute',
+              left: placement.left,
+              top: placement.top,
+              width: placement.width,
+              height: placement.height,
+              maxWidth: 'none',
+              maxHeight: 'none',
+              filter: imageFilterCss(layer),
+            }}
+          />
+        </div>
         {layer.overlayOpacity > 0 ? (
           <span
             className="image-overlay"
@@ -384,7 +403,28 @@ export default function CanvasStage({
                 {doc.layers.map(renderLayer)}
               </div>
 
-              {guides.map((guide, index) =>
+              {preview ? (
+                <div className={`yt-preview ${previewMode}`}>
+                  {previewMode === 'mobile' ? (
+                    <div className="yt-mobile-mask">
+                      <div className="yt-mobile-window">
+                        <span className="yt-mobile-label">1:1 feed crop</span>
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="yt-bottom">
+                    <span className="yt-avatar">f</span>
+                    <span className="yt-text">
+                      <strong>Your video title goes here</strong>
+                      <small>Your channel · 128K views · 2 days ago</small>
+                    </span>
+                    <span className="yt-duration">12:34</span>
+                  </div>
+                  <span className="yt-preview-chip">YouTube preview</span>
+                </div>
+              ) : null}
+
+              {!preview && guides.map((guide, index) =>
                 guide.axis === 'x' ? (
                   <div key={`x-${index}`} className="snap-guide vertical" style={{ left: guide.pos }} />
                 ) : (
@@ -392,7 +432,7 @@ export default function CanvasStage({
                 )
               )}
 
-              {selectedLayer && !selectedLayer.hidden ? (
+              {selectedLayer && !selectedLayer.hidden && !preview ? (
                 <div
                   className="selection"
                   style={{
@@ -433,7 +473,7 @@ export default function CanvasStage({
         </div>
       </div>
 
-      {framesCount === 0 ? (
+      {framesCount === 0 && !hydrating ? (
         <div className="empty-state">
           <div className="empty-card">
             <span className="empty-kicker">16:9 · 1280 × 720</span>
@@ -449,6 +489,27 @@ export default function CanvasStage({
             </div>
             <span className="empty-hint">…or drop an image right onto the canvas</span>
           </div>
+        </div>
+      ) : null}
+
+      {preview ? (
+        <div className="preview-pill">
+          <span className="preview-pill-label">Preview</span>
+          <button
+            type="button"
+            className={previewMode === 'desktop' ? 'active' : ''}
+            onClick={() => onPreviewModeChange('desktop')}
+          >
+            Desktop
+          </button>
+          <button
+            type="button"
+            className={previewMode === 'mobile' ? 'active' : ''}
+            onClick={() => onPreviewModeChange('mobile')}
+          >
+            Mobile 1:1
+          </button>
+          <span className="preview-pill-note">Not exported</span>
         </div>
       ) : null}
 

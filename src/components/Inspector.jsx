@@ -18,13 +18,20 @@ import {
   Expand,
   FlipHorizontal2,
   FlipVertical2,
+  Group,
   Image as ImageIcon,
   Italic,
+  Layers,
+  Lock,
+  LockOpen,
   Maximize2,
+  MoveHorizontal,
+  MoveVertical,
   RotateCcw,
   SendToBack,
   Trash2,
   Type,
+  Ungroup,
 } from 'lucide-react';
 import {
   DEFAULT_FILTERS,
@@ -33,6 +40,7 @@ import {
   GRADIENT_PRESETS,
   SOLID_PRESETS,
   isCropped,
+  layerLabel,
 } from '../lib/editor';
 import { ColorField, NumberField, Section, Segmented, Slider, Switch } from './ui';
 
@@ -84,11 +92,43 @@ function InspectorHead({ icon, title, subtitle, onDuplicate, onDelete }) {
   );
 }
 
-function LayerControls({ layer, onUpdateLayer, onPlace, onBringToFront, onSendToBack }) {
+function LayerControls({
+  layer,
+  onUpdateLayer,
+  onPlace,
+  onBringToFront,
+  onSendToBack,
+  onToggleLock,
+  onRename,
+}) {
   const set = (patch) => onUpdateLayer(layer.id, patch);
 
   return (
-    <Section title="Layer">
+    <Section
+      title="Layer"
+      action={
+        <button
+          type="button"
+          className={`icon-btn ${layer.locked ? 'active' : ''}`}
+          title={layer.locked ? 'Unlock layer' : 'Lock layer'}
+          aria-label={layer.locked ? 'Unlock layer' : 'Lock layer'}
+          onClick={() => onToggleLock(layer.id)}
+        >
+          {layer.locked ? <Lock size={13} /> : <LockOpen size={13} />}
+        </button>
+      }
+    >
+      <label className="rename-field">
+        <span className="control-label">Name</span>
+        <input
+          className="text-input"
+          value={layer.customName || ''}
+          placeholder={layerLabel(layer)}
+          maxLength={80}
+          onChange={(event) => onRename(layer.id, event.target.value)}
+          onBlur={(event) => onRename(layer.id, event.target.value)}
+        />
+      </label>
       <Slider
         label="Opacity"
         value={Math.round(layer.opacity * 100)}
@@ -99,10 +139,32 @@ function LayerControls({ layer, onUpdateLayer, onPlace, onBringToFront, onSendTo
       />
 
       <div className="grid-2">
-        <NumberField label="X" value={layer.x} onChange={(value) => set({ x: value })} />
-        <NumberField label="Y" value={layer.y} onChange={(value) => set({ y: value })} />
-        <NumberField label="W" value={layer.w} min={24} onChange={(value) => set({ w: value })} />
-        <NumberField label="H" value={layer.h} min={24} onChange={(value) => set({ h: value })} />
+        <NumberField
+          label="X"
+          value={layer.x}
+          disabled={layer.locked}
+          onChange={(value) => set({ x: value })}
+        />
+        <NumberField
+          label="Y"
+          value={layer.y}
+          disabled={layer.locked}
+          onChange={(value) => set({ y: value })}
+        />
+        <NumberField
+          label="W"
+          value={layer.w}
+          min={24}
+          disabled={layer.locked}
+          onChange={(value) => set({ w: value })}
+        />
+        <NumberField
+          label="H"
+          value={layer.h}
+          min={24}
+          disabled={layer.locked}
+          onChange={(value) => set({ h: value })}
+        />
       </div>
 
       <Slider
@@ -112,6 +174,7 @@ function LayerControls({ layer, onUpdateLayer, onPlace, onBringToFront, onSendTo
         max={180}
         step={1}
         suffix="°"
+        disabled={layer.locked}
         onChange={(value) => set({ rotation: value })}
       />
 
@@ -122,6 +185,7 @@ function LayerControls({ layer, onUpdateLayer, onPlace, onBringToFront, onSendTo
             type="button"
             className="align-btn"
             title={placement.title}
+            disabled={layer.locked}
             onClick={() => onPlace(layer.id, placement.value)}
           >
             {placement.icon}
@@ -158,6 +222,8 @@ function TextInspector({
   onDelete,
   onBringToFront,
   onSendToBack,
+  onToggleLock,
+  onRename,
 }) {
   const set = (patch) => onUpdateLayer(layer.id, patch);
   const textRef = useRef(null);
@@ -395,6 +461,8 @@ function TextInspector({
         onPlace={onPlace}
         onBringToFront={onBringToFront}
         onSendToBack={onSendToBack}
+        onToggleLock={onToggleLock}
+        onRename={onRename}
       />
 
       <div className="inspector-foot-actions">
@@ -420,6 +488,8 @@ function ImageInspector({
   onMakeBackground,
   onFillCanvas,
   onStartCrop,
+  onToggleLock,
+  onRename,
 }) {
   const set = (patch) => onUpdateLayer(layer.id, patch);
   const setFilter = (key, value) => set({ filters: { ...layer.filters, [key]: value } });
@@ -433,6 +503,8 @@ function ImageInspector({
         <button
           type="button"
           className="btn btn-secondary feature-btn"
+          disabled={layer.locked}
+          title={layer.locked ? 'Unlock the layer to change its frame' : undefined}
           onClick={() => onMakeBackground(layer.id)}
         >
           <Maximize2 size={15} />
@@ -444,6 +516,8 @@ function ImageInspector({
         <button
           type="button"
           className="btn btn-secondary feature-btn"
+          disabled={layer.locked}
+          title={layer.locked ? 'Unlock the layer to change its frame' : undefined}
           onClick={() => onFillCanvas(layer.id)}
         >
           <Expand size={15} />
@@ -467,6 +541,8 @@ function ImageInspector({
         <button
           type="button"
           className="btn btn-secondary feature-btn"
+          disabled={layer.locked}
+          title={layer.locked ? 'Unlock the layer to crop it' : undefined}
           onClick={() => onStartCrop(layer.id)}
         >
           <Crop size={15} />
@@ -556,6 +632,8 @@ function ImageInspector({
         onPlace={onPlace}
         onBringToFront={onBringToFront}
         onSendToBack={onSendToBack}
+        onToggleLock={onToggleLock}
+        onRename={onRename}
       />
 
       <div className="inspector-foot-actions">
@@ -564,6 +642,73 @@ function ImageInspector({
         </button>
         <button type="button" className="btn btn-ghost-danger btn-sm" onClick={onDelete}>
           <Trash2 size={13} /> Delete
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MultiInspector({ layers, onAlign, onDistribute, onGroup, onUngroup, onDelete }) {
+  const groupIds = layers.map((layer) => layer.groupId).filter(Boolean);
+  const grouped = groupIds.length === layers.length && new Set(groupIds).size === 1;
+
+  return (
+    <div className="inspector-body">
+      <Section title="Selection">
+        <div className="multi-summary">
+          <span className="multi-count">{layers.length}</span>
+          <span>layers selected</span>
+          <span className="dot-sep" />
+          <span>Shift-click to add or remove</span>
+        </div>
+        <div className="align-grid" role="group" aria-label="Align selected layers">
+          {PLACEMENTS.map((placement) => (
+            <button
+              key={placement.value}
+              type="button"
+              className="align-btn"
+              title={placement.title}
+              onClick={() => onAlign(placement.value)}
+            >
+              {placement.icon}
+            </button>
+          ))}
+        </div>
+        <div className="grid-2">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onDistribute('x')}>
+            <MoveHorizontal size={13} /> Distribute H
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onDistribute('y')}>
+            <MoveVertical size={13} /> Distribute V
+          </button>
+        </div>
+      </Section>
+
+      <Section title="Group">
+        <button
+          type="button"
+          className="btn btn-secondary feature-btn"
+          onClick={grouped ? onUngroup : onGroup}
+        >
+          {grouped ? <Ungroup size={15} /> : <Group size={15} />}
+          <span>
+            <b>{grouped ? 'Ungroup selection' : 'Group selection'}</b>
+            <small>
+              {grouped
+                ? 'Keep the layers together but edit them individually'
+                : 'Select and move these layers as one unit'}
+            </small>
+          </span>
+        </button>
+        <p className="section-hint">
+          A group is selected with one click and dragged as a single stack. Ungroup to edit each
+          layer independently.
+        </p>
+      </Section>
+
+      <div className="inspector-foot-actions">
+        <button type="button" className="btn btn-ghost-danger btn-sm" onClick={onDelete}>
+          <Trash2 size={13} /> Delete selection
         </button>
       </div>
     </div>
@@ -719,7 +864,8 @@ function CanvasInspector({ background, onUpdateBackground, onClear, layersCount 
 }
 
 export default function Inspector({
-  layer,
+  layers,
+  activeId,
   background,
   focusToken,
   onUpdateLayer,
@@ -733,17 +879,43 @@ export default function Inspector({
   onFillCanvas,
   onStartCrop,
   onClearCanvas,
+  onAlign,
+  onDistribute,
+  onGroup,
+  onUngroup,
+  onToggleLock,
+  onRename,
   layersCount,
 }) {
   const scrollRef = useRef(null);
+  const layer = layers.length === 1 ? layers[0] : null;
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [layer?.id]);
+  }, [activeId, layers.length]);
 
   return (
     <aside className="panel inspector">
-      {layer ? (
+      {layers.length > 1 ? (
+        <>
+          <InspectorHead
+            icon={<Layers size={14} />}
+            title="Multiple layers"
+            subtitle={`${layers.length} selected · align, group or edit together`}
+            onDelete={onDelete}
+          />
+          <div className="inspector-scroll" ref={scrollRef}>
+            <MultiInspector
+              layers={layers}
+              onAlign={onAlign}
+              onDistribute={onDistribute}
+              onGroup={onGroup}
+              onUngroup={onUngroup}
+              onDelete={onDelete}
+            />
+          </div>
+        </>
+      ) : layer ? (
         <>
           <InspectorHead
             icon={layer.type === 'text' ? <Type size={14} /> : <ImageIcon size={14} />}
@@ -767,6 +939,8 @@ export default function Inspector({
                 onDelete={onDelete}
                 onBringToFront={onBringToFront}
                 onSendToBack={onSendToBack}
+                onToggleLock={onToggleLock}
+                onRename={onRename}
               />
             ) : (
               <ImageInspector
@@ -780,6 +954,8 @@ export default function Inspector({
                 onMakeBackground={onMakeBackground}
                 onFillCanvas={onFillCanvas}
                 onStartCrop={onStartCrop}
+                onToggleLock={onToggleLock}
+                onRename={onRename}
               />
             )}
           </div>

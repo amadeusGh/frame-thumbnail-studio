@@ -74,6 +74,109 @@ export const SOLID_PRESETS = [
   '#f97316',
 ];
 
+export const STICKER_LIBRARY = [
+  {
+    id: 'arrow',
+    name: 'Arrow',
+    category: 'Shapes',
+    width: 360,
+    height: 180,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180"><path d="M18 82h238V34l86 56-86 56v-48H18z" fill="#d7ff3e" stroke="#0b0c10" stroke-width="10" stroke-linejoin="round"/></svg>',
+  },
+  {
+    id: 'circle',
+    name: 'Circle',
+    category: 'Shapes',
+    width: 220,
+    height: 220,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220"><circle cx="110" cy="110" r="88" fill="#ff3b30" stroke="#fff" stroke-width="12"/></svg>',
+  },
+  {
+    id: 'frame',
+    name: 'Frame',
+    category: 'Shapes',
+    width: 360,
+    height: 220,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220"><rect x="16" y="16" width="328" height="188" rx="18" fill="none" stroke="#d7ff3e" stroke-width="14"/><rect x="42" y="42" width="276" height="136" rx="10" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/></svg>',
+  },
+  {
+    id: 'badge',
+    name: 'Badge',
+    category: 'Shapes',
+    width: 300,
+    height: 180,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 180"><path d="M54 12h192l42 78-42 78H54L12 90z" fill="#ffb800" stroke="#0b0c10" stroke-width="10" stroke-linejoin="round"/></svg>',
+  },
+  {
+    id: 'new',
+    name: 'NEW',
+    category: 'Labels',
+    width: 300,
+    height: 130,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 130"><rect x="6" y="6" width="288" height="118" rx="22" fill="#d7ff3e" stroke="#0b0c10" stroke-width="10"/><text x="150" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="66" font-weight="900" fill="#0b0c10">NEW</text></svg>',
+  },
+  {
+    id: 'live',
+    name: 'LIVE',
+    category: 'Labels',
+    width: 300,
+    height: 130,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 130"><rect x="6" y="6" width="288" height="118" rx="22" fill="#ff3b30" stroke="#fff" stroke-width="8"/><circle cx="54" cy="65" r="15" fill="#fff"/><text x="178" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="60" font-weight="900" fill="#fff">LIVE</text></svg>',
+  },
+  {
+    id: 'top',
+    name: 'TOP',
+    category: 'Labels',
+    width: 300,
+    height: 130,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 130"><rect x="6" y="6" width="288" height="118" rx="22" fill="#06b6d4" stroke="#0b0c10" stroke-width="10"/><text x="150" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="64" font-weight="900" fill="#fff">TOP</text></svg>',
+  },
+  {
+    id: '24-7',
+    name: '24/7',
+    category: 'Labels',
+    width: 300,
+    height: 130,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 130"><rect x="6" y="6" width="288" height="118" rx="22" fill="#7f00ff" stroke="#fff" stroke-width="8"/><text x="150" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-weight="900" fill="#fff">24/7</text></svg>',
+  },
+  {
+    id: 'emoji-fire',
+    name: 'Fire',
+    category: 'Emoji',
+    width: 220,
+    height: 220,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220"><text x="110" y="170" text-anchor="middle" font-size="170">🔥</text></svg>',
+  },
+  {
+    id: 'emoji-wow',
+    name: 'Wow',
+    category: 'Emoji',
+    width: 220,
+    height: 220,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220"><text x="110" y="170" text-anchor="middle" font-size="170">🤯</text></svg>',
+  },
+  {
+    id: 'burst',
+    name: 'Burst',
+    category: 'Accents',
+    width: 300,
+    height: 300,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path d="m150 5 27 61 50-45-9 67 67-9-45 50 61 27-61 27 45 50-67-9 9 67-50-45-27 61-27-61-50 45 9-67-67 9 45-50-61-27 61-27-45-50 67 9-9-67 50 45z" fill="#ffb800" stroke="#0b0c10" stroke-width="9" stroke-linejoin="round"/></svg>',
+  },
+  {
+    id: 'accent',
+    name: 'Accent',
+    category: 'Accents',
+    width: 360,
+    height: 100,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100"><path d="M8 70 38 18h314l-30 52z" fill="#d7ff3e" stroke="#0b0c10" stroke-width="8" stroke-linejoin="round"/></svg>',
+  },
+];
+
+export function svgDataUrl(svg) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 let counter = 0;
 
 export function uid() {
@@ -204,11 +307,34 @@ export function textShadowCss(layer) {
 
 export function layerLabel(layer) {
   if (!layer) return '';
+  const custom = (layer.customName || '').trim();
+  if (custom) return custom;
   if (layer.type === 'text') {
     const text = (layer.text || '').replace(/\s+/g, ' ').trim();
     return text ? text.slice(0, 30) : 'Text';
   }
   return layer.name || 'Image';
+}
+
+export function layerBounds(layer) {
+  const rotation = ((layer.rotation || 0) * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rotation));
+  const sin = Math.abs(Math.sin(rotation));
+  const width = layer.w * cos + layer.h * sin;
+  const height = layer.w * sin + layer.h * cos;
+  const cx = layer.x + layer.w / 2;
+  const cy = layer.y + layer.h / 2;
+  return { x: cx - width / 2, y: cy - height / 2, w: width, h: height };
+}
+
+export function selectionBounds(layers) {
+  if (!layers.length) return null;
+  const bounds = layers.map(layerBounds);
+  const left = Math.min(...bounds.map((item) => item.x));
+  const top = Math.min(...bounds.map((item) => item.y));
+  const right = Math.max(...bounds.map((item) => item.x + item.w));
+  const bottom = Math.max(...bounds.map((item) => item.y + item.h));
+  return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
 export function createTextLayer(overrides = {}) {
@@ -223,6 +349,9 @@ export function createTextLayer(overrides = {}) {
     rotation: 0,
     opacity: 1,
     hidden: false,
+    locked: false,
+    groupId: null,
+    customName: '',
     text: 'YOUR HEADLINE',
     fontFamily: 'Montserrat',
     fontSize: 92,
@@ -263,6 +392,9 @@ export function createImageLayer(src, naturalW, naturalH, overrides = {}) {
     rotation: 0,
     opacity: 1,
     hidden: false,
+    locked: false,
+    groupId: null,
+    customName: '',
     src,
     naturalW: naturalW || CANVAS_W,
     naturalH: naturalH || CANVAS_H,

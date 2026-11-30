@@ -15,7 +15,7 @@
 
 ## Overview
 
-**frame.** is a minimalist thumbnail studio that runs entirely in the browser. Compose a 1280 × 720 YouTube preview from images and text, fine-tune every layer, preview it inside a mock YouTube interface, and export a ready-to-upload PNG — no account, backend, or server-side upload required.
+**frame.** is a minimalist thumbnail studio that runs entirely in the browser. Compose a 1280 × 720 YouTube preview from images, text, and built-in SVG stickers, fine-tune every layer, preview it inside a mock YouTube interface, and export a ready-to-upload PNG, JPG, or WebP — no account, backend, or server-side upload required.
 
 The editor is built around a single idea: a background image is not a special entity. It is just a layer that fills the canvas and sits at the bottom of the stack.
 
@@ -33,6 +33,18 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 - Snapping to canvas edges, centers, and other layers, with visual guides.
 - Six quick placement actions: left, center, right, top, middle, bottom.
 - Drag and drop images straight onto the canvas.
+- Shift-click layers (on the canvas or in the layer list) for multi-selection.
+- Marquee selection: drag on empty canvas space to select overlapping layers.
+- Align six edges or distribute three or more layers evenly.
+- Group layers so they select and move as one unit.
+
+### Stickers
+
+- Built-in SVG sticker library with no backend or downloads.
+- Shapes: arrow, circle, frame, badge.
+- Labels: `NEW`, `LIVE`, `TOP`, `24/7`.
+- Emoji, bursts, and accent plates.
+- Every sticker is inserted as a regular image layer, so it can be resized, rotated, filtered, or duplicated like any other image.
 
 ### Backgrounds
 
@@ -79,16 +91,24 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 ### Layers and history
 
 - Layer list with thumbnails, visibility toggles, and z-order controls.
+- Shift-click or `Ctrl` / `Cmd`-click to select several layers at once.
+- Lock a layer to prevent accidental moves and resizing.
+- Rename layers inline (double-click a layer name) or from the inspector.
+- Group badges show which layers belong together.
 - Bring to front, send to back, move up, move down, duplicate, and delete.
 - Grouped undo / redo, so a drag, slider adjustment, or typing session is a single history step.
 - Full keyboard workflow for power users.
 
 ### Export
 
-- Exports a **1280 × 720 PNG** at full canvas resolution.
+- Exports **PNG**, **JPG**, or **WebP** with a single renderer.
+- Quality slider for JPG and WebP.
+- **1×** (1280 × 720) or **2×** (2560 × 1440) output.
+- Full-canvas export or **selection only**, cropped to the selected layers.
+- Copy the full canvas straight to the clipboard as a PNG.
 - Rendering is done with the Canvas 2D API, not a DOM screenshot, so the output is crisp and predictable.
 - Text, shadows, outlines, background plates, image crops, filters, flips, and rounded corners are reproduced in the exported file.
-- The download is named with the current date: `frame-thumbnail-YYYY-MM-DD.png`.
+- Downloads are named with format and date: `frame-thumbnail-YYYY-MM-DD.png`.
 
 ## Tech stack
 
@@ -134,10 +154,10 @@ The optimized build is written to `dist/`.
 
 1. **Start with a background.** Upload an image, pick a solid color, or choose a gradient.
 2. **Add a headline.** Click **Text**, type your title, then adjust the font, size, weight, color, and shadow.
-3. **Add supporting elements.** Upload additional images as stickers or accents. Use **Set as background** to promote any image to a full-canvas layer.
-4. **Arrange the composition.** Drag layers on the canvas, resize with the handles, and use the alignment buttons or arrow keys for precision.
+3. **Add supporting elements.** Upload additional images as stickers or accents, or open the **sticker library** for ready-made arrows, labels, emoji, and bursts. Use **Set as background** to promote any image to a full-canvas layer.
+4. **Arrange the composition.** Drag layers on the canvas, resize with the handles, and use the alignment buttons or arrow keys for precision. Select several layers to align, distribute, or group them.
 5. **Check the preview.** Toggle **Preview** to see the title, avatar, and duration overlay, then switch between Desktop and Mobile 1:1.
-6. **Export.** Click **Download PNG** and upload the result to YouTube. Use **Save project** if you want a portable `.json` backup.
+6. **Export.** Click **Export**, choose PNG, JPG, or WebP, set the size and quality, then download — or copy the PNG to your clipboard. Use **Save project** if you want a portable `.json` backup.
 
 ## Keyboard shortcuts
 
@@ -145,13 +165,17 @@ The optimized build is written to `dist/`.
 | --- | --- |
 | Undo | `Ctrl` / `Cmd` + `Z` |
 | Redo | `Ctrl` / `Cmd` + `Shift` + `Z` or `Ctrl` / `Cmd` + `Y` |
-| Export PNG | `Ctrl` / `Cmd` + `S` |
+| Export (PNG / JPG / WebP) | `Ctrl` / `Cmd` + `S` |
 | Save project (.json) | `Ctrl` / `Cmd` + `Shift` + `S` |
 | Open project (.json) | `Ctrl` / `Cmd` + `O` |
+| Select all layers | `Ctrl` / `Cmd` + `A` |
+| Group selection | `Ctrl` / `Cmd` + `G` |
+| Ungroup selection | `Ctrl` / `Cmd` + `Shift` + `G` |
 | Duplicate selected layer | `Ctrl` / `Cmd` + `D` |
-| Delete selected layer | `Delete` or `Backspace` |
-| Nudge selected layer | Arrow keys |
+| Delete selected layer(s) | `Delete` or `Backspace` |
+| Nudge selected layer(s) | Arrow keys |
 | Nudge by 10 px | `Shift` + Arrow keys |
+| Add or remove from selection | `Shift` + click |
 | Deselect | `Esc` |
 
 ## Project structure
@@ -162,15 +186,17 @@ frame-thumbnail-studio/
 │   └── preview.png
 ├── src/
 │   ├── components/
-│   │   ├── CanvasStage.jsx    # Canvas rendering, drag, resize, rotate, snapping, preview
+│   │   ├── CanvasStage.jsx    # Canvas rendering, drag, resize, rotate, marquee, snapping, preview
 │   │   ├── CropDialog.jsx     # Draggable crop frame, aspect ratios, 90° rotation
-│   │   ├── Inspector.jsx      # Text, image, and canvas property panels
-│   │   ├── LayersPanel.jsx    # Layer list, visibility, and ordering
+│   │   ├── ExportDialog.jsx   # Format, size, quality, scope, and clipboard export
+│   │   ├── Inspector.jsx      # Text, image, multi-selection, and canvas property panels
+│   │   ├── LayersPanel.jsx    # Layer list, multi-select, lock, rename, ordering
+│   │   ├── StickerLibrary.jsx # Built-in SVG sticker browser
 │   │   ├── TopBar.jsx         # Brand, projects, preview, history, export
 │   │   └── ui.jsx             # Reusable controls: sliders, color fields, switches
 │   ├── lib/
-│   │   ├── editor.js          # Layer model, crop math, fonts, presets, CSS helpers
-│   │   ├── exportThumbnail.js # Canvas 2D renderer, image rotation, PNG download
+│   │   ├── editor.js          # Layer model, stickers, crop math, fonts, presets, CSS helpers
+│   │   ├── exportThumbnail.js # Canvas 2D renderer, formats, selection export, clipboard
 │   │   ├── storage.js         # IndexedDB autosave and .json project files
 │   │   └── useHistory.js      # Grouped undo/redo store
 │   ├── App.jsx                # Application state and keyboard shortcuts
@@ -195,7 +221,7 @@ frame-thumbnail-studio/
 
 ## Privacy
 
-All image processing, autosave, and PNG generation happen locally in the browser. Files are read with the `FileReader` API, rendered to an offscreen canvas, and autosaved to IndexedDB — nothing is sent to a server.
+All image processing, autosave, and image generation happen locally in the browser. Files are read with the `FileReader` API, rendered to an offscreen canvas, and autosaved to IndexedDB — nothing is sent to a server.
 
 ## License
 

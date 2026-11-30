@@ -3,6 +3,7 @@ import {
   CANVAS_W,
   imageFilterCss,
   imagePlacement,
+  selectionBounds,
   withAlpha,
 } from './editor';
 
@@ -268,27 +269,63 @@ async function ensureFonts(layers) {
   }
 }
 
-export async function renderThumbnail(doc) {
-  await ensureFonts(doc.layers);
+const FORMAT_TYPES = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  webp: 'image/webp',
+};
 
-  // Wait for text to layout: 2 requestAnimationFrame cycles ~ 33ms each
-  await new Promise((resolve) => {
-    const raf1 = requestAnimationFrame(() => {
-      const raf2 = requestAnimationFrame(resolve);
-    });
+function canvasBlob(canvas, type, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Could not create image'))),
+      type,
+      quality
+    );
   });
+}
+
+export async function renderThumbnail(doc, options = {}) {
+  const format = FORMAT_TYPES[options.format] ? options.format : 'png';
+  const type = FORMAT_TYPES[format];
+  const scale = options.scale === 2 ? 2 : 1;
+  const selectedIds = new Set(options.selectedIds || []);
+  const selectedOnly = Boolean(options.selectedOnly && selectedIds.size);
+  const layers = selectedOnly
+    ? doc.layers.filter((layer) => selectedIds.has(layer.id) && !layer.hidden)
+    : doc.layers.filter((layer) => !layer.hidden);
+  const bounds = selectedOnly ? selectionBounds(layers) : null;
+  const area = bounds
+    ? {
+        x: Math.floor(bounds.x),
+        y: Math.floor(bounds.y),
+        w: Math.max(1, Math.ceil(bounds.x + bounds.w) - Math.floor(bounds.x)),
+        h: Math.max(1, Math.ceil(bounds.y + bounds.h) - Math.floor(bounds.y)),
+      }
+    : { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H };
+
+  await ensureFonts(layers);
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
   const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_W;
-  canvas.height = CANVAS_H;
+  canvas.width = area.w * scale;
+  canvas.height = area.h * scale;
   const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas is not available');
+  ctx.scale(scale, scale);
+  ctx.translate(-area.x, -area.y);
 
-  drawBackground(ctx, doc.background);
+  if (!selectedOnly) {
+    drawBackground(ctx, doc.background);
+  } else if (format === 'jpg') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(area.x, area.y, area.w, area.h);
+  }
 
   const images = new Map();
   await Promise.all(
-    doc.layers
-      .filter((layer) => layer.type === 'image' && !layer.hidden)
+    layers
+      .filter((layer) => layer.type === 'image')
       .map(async (layer) => {
         try {
           images.set(layer.id, await loadImage(layer.src));
@@ -298,11 +335,9 @@ export async function renderThumbnail(doc) {
       })
   );
 
-  // Additional wait for fonts to fully rasterize on canvas
   await new Promise((resolve) => setTimeout(resolve, 100));
 
-  for (const layer of doc.layers) {
-    if (layer.hidden) continue;
+  for (const layer of layers) {
     if (layer.type === 'image') {
       const img = images.get(layer.id);
       if (!img) continue;
@@ -320,29 +355,29 @@ export async function renderThumbnail(doc) {
     }
   }
 
-  // Flush rendering: 2 raf cycles for text/paint to settle
-  await new Promise((resolve) => {
-    const raf1 = requestAnimationFrame(() => {
-      const raf2 = requestAnimationFrame(resolve);
-    });
-  });
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Could not create PNG'))),
-      'image/png'
-    );
-  });
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return canvasBlob(canvas, type, Math.max(0.1, Math.min(1, options.quality ?? 0.92)));
 }
 
-export async function downloadThumbnail(doc) {
-  const blob = await renderThumbnail(doc);
+export async function downloadThumbnail(doc, options = {}) {
+  const format = FORMAT_TYPES[options.format] ? options.format : 'png';
+  const blob = await renderThumbnail(doc, { ...options, format });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `frame-thumbnail-${new Date().toISOString().slice(0, 10)}.png`;
+  const suffix = options.selectedOnly ? 'selection' : 'thumbnail';
+  const scaleSuffix = options.scale === 2 ? '@2x' : '';
+  link.download = `frame-${suffix}${scaleSuffix}-${new Date().toISOString().slice(0, 10)}.${format}`;
   document.body.appendChild(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export async function copyThumbnail(doc, options = {}) {
+  if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+    throw new Error('Clipboard images are not supported');
+  }
+  const blob = await renderThumbnail(doc, { ...options, format: 'png' });
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
 }

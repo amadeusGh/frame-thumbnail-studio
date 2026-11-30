@@ -120,6 +120,7 @@ export function NumberField({
   max = 10000,
   step = 1,
   suffix = '',
+  disabled = false,
 }) {
   const display = Math.round(value * 100) / 100;
   const [text, setText] = useState(String(display));
@@ -135,12 +136,13 @@ export function NumberField({
   };
 
   return (
-    <label className="num-field">
+    <label className={`num-field ${disabled ? 'is-disabled' : ''}`}>
       <span className="num-label">{label}</span>
       <input
         type="number"
         value={text}
         step={step}
+        disabled={disabled}
         onFocus={() => {
           focused.current = true;
         }}

@@ -68,6 +68,9 @@ function normalizeLayer(layer) {
   next.rotation = finite(next.rotation, 0);
   next.opacity = clamp(finite(next.opacity, 1), 0, 1);
   next.hidden = Boolean(next.hidden);
+  next.locked = Boolean(next.locked);
+  next.groupId = typeof next.groupId === 'string' && next.groupId ? next.groupId : null;
+  next.customName = typeof next.customName === 'string' ? next.customName.slice(0, 80) : '';
   next.radius = Math.max(0, finite(next.radius, 0));
   return next;
 }

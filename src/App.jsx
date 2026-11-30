@@ -4,6 +4,8 @@ import LayersPanel from './components/LayersPanel';
 import CanvasStage from './components/CanvasStage';
 import Inspector from './components/Inspector';
 import CropDialog from './components/CropDialog';
+import ExportDialog from './components/ExportDialog';
+import StickerLibrary from './components/StickerLibrary';
 import { useHistory } from './lib/useHistory';
 import {
   CANVAS_H,
@@ -12,9 +14,12 @@ import {
   createImageLayer,
   createTextLayer,
   initialDoc,
+  layerBounds,
+  selectionBounds,
+  svgDataUrl,
   uid,
 } from './lib/editor';
-import { downloadThumbnail, rotateImageData } from './lib/exportThumbnail';
+import { copyThumbnail, downloadThumbnail, rotateImageData } from './lib/exportThumbnail';
 import {
   downloadProject,
   loadStoredDoc,
@@ -60,8 +65,14 @@ export default function App() {
   docRef.current = doc;
 
   const [selectedId, setSelectedId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
   const [focusToken, setFocusToken] = useState(0);
+  const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [toast, setToast] = useState(null);
   const [preview, setPreview] = useState(false);
   const [previewMode, setPreviewMode] = useState('desktop');
@@ -78,9 +89,52 @@ export default function App() {
   const imageInputRef = useRef(null);
   const projectInputRef = useRef(null);
 
-  const selectedLayer = doc.layers.find((layer) => layer.id === selectedId) || null;
+  const selectedLayers = doc.layers.filter((layer) => selectedIds.includes(layer.id));
+  const selectedLayer = selectedLayers.length === 1 ? selectedLayers[0] : null;
   const cropLayer =
     doc.layers.find((layer) => layer.id === cropLayerId && layer.type === 'image') || null;
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds([]);
+    setSelectedId(null);
+  }, []);
+
+  const applySelection = useCallback((next, preferredId = null) => {
+    setSelectedIds(next);
+    setSelectedId((current) => {
+      if (preferredId && next.includes(preferredId)) return preferredId;
+      if (current && next.includes(current)) return current;
+      return next[next.length - 1] || null;
+    });
+  }, []);
+
+  const selectLayer = useCallback(
+    (id, options = {}) => {
+      if (!id) {
+        clearSelection();
+        return;
+      }
+      const layer = docRef.current.layers.find((item) => item.id === id);
+      const relatedIds = layer?.groupId
+        ? docRef.current.layers
+            .filter((item) => item.groupId === layer.groupId)
+            .map((item) => item.id)
+        : [id];
+      const modifier = options.toggle || options.additive;
+
+      if (!modifier) {
+        applySelection(relatedIds, id);
+        return;
+      }
+
+      const set = new Set(selectedIdsRef.current);
+      const alreadySelected = relatedIds.every((item) => set.has(item));
+      relatedIds.forEach((item) => (alreadySelected ? set.delete(item) : set.add(item)));
+      const next = [...set];
+      applySelection(next, next.includes(id) ? id : null);
+    },
+    [applySelection, clearSelection]
+  );
 
   const notify = useCallback((message) => {
     setToast(message);
@@ -98,7 +152,7 @@ export default function App() {
       if (cancelled) return;
       if (stored?.doc && docRef.current.layers.length === 0) {
         replace(stored.doc);
-        setSelectedId(null);
+        clearSelection();
         notify('Restored your last project');
       } else if (docRef.current.layers.length > 0) {
         saveStoredDoc(docRef.current);
@@ -109,7 +163,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [notify, replace]);
+  }, [clearSelection, notify, replace]);
 
   // Debounced autosave. Images live in IndexedDB, so projects can be large.
   useEffect(() => {
@@ -145,11 +199,48 @@ export default function App() {
         layers: current.layers.map((layer) => {
           if (layer.id !== id) return layer;
           const next = typeof patch === 'function' ? patch(layer) : patch;
+          if (layer.locked && ['x', 'y', 'w', 'h', 'rotation'].some((key) => key in next)) {
+            return layer;
+          }
           return { ...layer, ...next };
         }),
       }));
     },
     [update]
+  );
+
+  const updateLayers = useCallback(
+    (ids, patch) => {
+      const set = new Set(ids);
+      update((current) => ({
+        ...current,
+        layers: current.layers.map((layer) => {
+          if (!set.has(layer.id)) return layer;
+          const next = typeof patch === 'function' ? patch(layer) : patch;
+          if (layer.locked && ['x', 'y', 'w', 'h', 'rotation'].some((key) => key in next)) {
+            return layer;
+          }
+          return { ...layer, ...next };
+        }),
+      }));
+    },
+    [update]
+  );
+
+  const selectMany = useCallback(
+    (ids, additive = false) => {
+      const expanded = new Set(ids);
+      for (const id of ids) {
+        const layer = docRef.current.layers.find((item) => item.id === id);
+        if (!layer?.groupId) continue;
+        docRef.current.layers.forEach((item) => {
+          if (item.groupId === layer.groupId) expanded.add(item.id);
+        });
+      }
+      const next = additive ? [...new Set([...selectedIdsRef.current, ...expanded])] : [...expanded];
+      applySelection(next);
+    },
+    [applySelection]
   );
 
   const updateBackground = useCallback(
@@ -170,9 +261,31 @@ export default function App() {
       y: Math.round((CANVAS_H - 220) / 2) + offset,
     });
     update((current) => ({ ...current, layers: [...current.layers, layer] }));
-    setSelectedId(layer.id);
+    selectLayer(layer.id);
     setFocusToken((value) => value + 1);
-  }, [update]);
+  }, [selectLayer, update]);
+
+  const addSticker = useCallback(
+    (sticker) => {
+      const width = sticker.width || 300;
+      const height = sticker.height || 180;
+      const layer = createImageLayer(sticker.src || svgDataUrl(sticker.svg), width, height, {
+        x: Math.round((CANVAS_W - width) / 2),
+        y: Math.round((CANVAS_H - height) / 2),
+        w: width,
+        h: height,
+        fit: 'contain',
+        radius: 0,
+        name: sticker.name,
+        customName: sticker.name,
+      });
+      update((current) => ({ ...current, layers: [...current.layers, layer] }));
+      selectLayer(layer.id);
+      setStickerLibraryOpen(false);
+      notify(`${sticker.name} sticker added`);
+    },
+    [notify, selectLayer, update]
+  );
 
   const addImageFiles = useCallback(
     async (files, options = {}) => {
@@ -227,9 +340,9 @@ export default function App() {
       });
 
       update((current) => ({ ...current, layers: [...current.layers, ...newLayers] }));
-      setSelectedId(newLayers[newLayers.length - 1].id);
+      selectLayer(newLayers[newLayers.length - 1].id);
     },
-    [notify, update]
+    [notify, selectLayer, update]
   );
 
   const duplicateLayer = useCallback(
@@ -239,33 +352,50 @@ export default function App() {
       const copy = {
         ...source,
         id: uid(),
+        groupId: null,
+        customName: source.customName || '',
         x: source.x + 28,
         y: source.y + 28,
         filters: source.filters ? { ...source.filters } : undefined,
         crop: source.crop ? { ...source.crop } : undefined,
       };
       update((current) => ({ ...current, layers: [...current.layers, copy] }));
-      setSelectedId(copy.id);
+      selectLayer(copy.id);
       if (copy.type === 'text') setFocusToken((value) => value + 1);
     },
-    [update]
+    [selectLayer, update]
   );
 
-  const deleteLayer = useCallback(
-    (id) => {
-      update((current) => ({
-        ...current,
-        layers: current.layers.filter((layer) => layer.id !== id),
-      }));
-      setSelectedId((current) => (current === id ? null : current));
-      setCropLayerId((current) => (current === id ? null : current));
-    },
-    [update]
-  );
+  const deleteSelection = useCallback(() => {
+    const ids = selectedIds.length ? selectedIds : selectedId ? [selectedId] : [];
+    if (!ids.length) return;
+    const set = new Set(ids);
+    update((current) => ({
+      ...current,
+      layers: current.layers.filter((layer) => !set.has(layer.id)),
+    }));
+    clearSelection();
+    setCropLayerId((current) => (set.has(current) ? null : current));
+    notify(`${ids.length} ${ids.length === 1 ? 'layer' : 'layers'} deleted`);
+  }, [clearSelection, notify, selectedId, selectedIds, update]);
 
   const toggleVisibility = useCallback(
     (id) => {
       updateLayer(id, (layer) => ({ hidden: !layer.hidden }));
+    },
+    [updateLayer]
+  );
+
+  const toggleLock = useCallback(
+    (id) => {
+      updateLayer(id, (layer) => ({ locked: !layer.locked }));
+    },
+    [updateLayer]
+  );
+
+  const renameLayer = useCallback(
+    (id, name) => {
+      updateLayer(id, { customName: String(name ?? '').slice(0, 80) });
     },
     [updateLayer]
   );
@@ -310,6 +440,80 @@ export default function App() {
       });
     },
     [update]
+  );
+
+  const groupSelection = useCallback(() => {
+    if (selectedIds.length < 2) {
+      notify('Select at least two layers to group');
+      return;
+    }
+    const groupId = uid();
+    updateLayers(selectedIds, { groupId });
+    notify(`${selectedIds.length} layers grouped`);
+  }, [notify, selectedIds, updateLayers]);
+
+  const ungroupSelection = useCallback(() => {
+    if (!selectedIds.length) return;
+    updateLayers(selectedIds, { groupId: null });
+    notify('Group removed');
+  }, [notify, selectedIds, updateLayers]);
+
+  const alignSelection = useCallback(
+    (edge) => {
+      const layers = docRef.current.layers.filter((layer) => selectedIds.includes(layer.id));
+      if (layers.length < 2) {
+        notify('Select at least two layers to align');
+        return;
+      }
+      const bounds = selectionBounds(layers);
+      if (!bounds) return;
+      updateLayers(selectedIds, (layer) => {
+        const box = layerBounds(layer);
+        let dx = 0;
+        let dy = 0;
+        if (edge === 'left') dx = bounds.x - box.x;
+        if (edge === 'hcenter') dx = bounds.x + bounds.w / 2 - (box.x + box.w / 2);
+        if (edge === 'right') dx = bounds.x + bounds.w - (box.x + box.w);
+        if (edge === 'top') dy = bounds.y - box.y;
+        if (edge === 'vcenter') dy = bounds.y + bounds.h / 2 - (box.y + box.h / 2);
+        if (edge === 'bottom') dy = bounds.y + bounds.h - (box.y + box.h);
+        return { x: layer.x + dx, y: layer.y + dy };
+      });
+    },
+    [notify, selectedIds, updateLayers]
+  );
+
+  const distributeSelection = useCallback(
+    (axis) => {
+      const layers = docRef.current.layers.filter((layer) => selectedIds.includes(layer.id));
+      if (layers.length < 3) {
+        notify('Select at least three layers to distribute');
+        return;
+      }
+      const items = layers
+        .map((layer) => ({ layer, box: layerBounds(layer) }))
+        .sort((a, b) =>
+          axis === 'x'
+            ? a.box.x + a.box.w / 2 - (b.box.x + b.box.w / 2)
+            : a.box.y + a.box.h / 2 - (b.box.y + b.box.h / 2)
+        );
+      const first = items[0].box;
+      const last = items[items.length - 1].box;
+      const start = axis === 'x' ? first.x + first.w / 2 : first.y + first.h / 2;
+      const end = axis === 'x' ? last.x + last.w / 2 : last.y + last.h / 2;
+      const step = (end - start) / (items.length - 1);
+      const deltas = new Map();
+      items.forEach((item, index) => {
+        if (index === 0 || index === items.length - 1) return;
+        const center = axis === 'x' ? item.box.x + item.box.w / 2 : item.box.y + item.box.h / 2;
+        deltas.set(item.layer.id, start + step * index - center);
+      });
+      updateLayers([...deltas.keys()], (layer) => {
+        const delta = deltas.get(layer.id) || 0;
+        return axis === 'x' ? { x: layer.x + delta } : { y: layer.y + delta };
+      });
+    },
+    [notify, selectedIds, updateLayers]
   );
 
   const makeBackground = useCallback(
@@ -401,44 +605,86 @@ export default function App() {
     [cropLayerId, notify, updateLayer]
   );
 
-  const handleExport = useCallback(async () => {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      await downloadThumbnail(docRef.current);
-      notify('PNG 1280 × 720 saved');
-    } catch (error) {
-      console.error('Export error:', error);
-      // Fonts may not be ready on the first attempt; retry once after a short delay.
+  const openExport = useCallback(() => setExportDialogOpen(true), []);
+
+  const runExport = useCallback(
+    async (options = {}) => {
+      if (exporting) return;
+      setExporting(true);
+      const payload = {
+        ...options,
+        selectedIds,
+      };
+      const format = (options.format || 'png').toUpperCase();
       try {
-        await new Promise((r) => setTimeout(r, 300));
-        await downloadThumbnail(docRef.current);
-        notify('PNG 1280 × 720 saved (retry)');
-      } catch (secondError) {
-        console.error('Export retry failed:', secondError);
-        notify('Could not export thumbnail');
+        await downloadThumbnail(docRef.current, payload);
+        notify(
+          payload.selectedOnly
+            ? `${format} selection saved`
+            : `${format} ${options.scale === 2 ? '2560 × 1440' : '1280 × 720'} saved`
+        );
+        setExportDialogOpen(false);
+      } catch (error) {
+        console.error('Export error:', error);
+        // Fonts may not be ready on the first attempt; retry once after a short delay.
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await downloadThumbnail(docRef.current, payload);
+          notify(
+            payload.selectedOnly
+              ? `${format} selection saved`
+              : `${format} ${options.scale === 2 ? '2560 × 1440' : '1280 × 720'} saved (retry)`
+          );
+          setExportDialogOpen(false);
+        } catch (secondError) {
+          console.error('Export retry failed:', secondError);
+          notify('Could not export image');
+        }
+      } finally {
+        setExporting(false);
       }
-    } finally {
-      setExporting(false);
-    }
-  }, [exporting, notify]);
+    },
+    [exporting, notify, selectedIds]
+  );
+
+  const copySelection = useCallback(
+    async (options = {}) => {
+      if (copying) return;
+      setCopying(true);
+      try {
+        await copyThumbnail(docRef.current, { ...options, selectedIds });
+        notify('PNG copied to clipboard');
+        setExportDialogOpen(false);
+      } catch (error) {
+        console.error('Copy error:', error);
+        notify(
+          error?.message === 'Clipboard images are not supported'
+            ? 'Clipboard images are not supported in this browser'
+            : 'Could not copy image'
+        );
+      } finally {
+        setCopying(false);
+      }
+    },
+    [copying, notify, selectedIds]
+  );
 
   const handleClearCanvas = useCallback(() => {
     reset(initialDoc());
-    setSelectedId(null);
+    clearSelection();
     setCropLayerId(null);
     notify('Canvas cleared');
-  }, [notify, reset]);
+  }, [clearSelection, notify, reset]);
 
   const handleNewProject = useCallback(() => {
     const next = initialDoc();
     reset(next);
-    setSelectedId(null);
+    clearSelection();
     setCropLayerId(null);
     setSaveState('saving');
     saveStoredDoc(next).then((ok) => setSaveState(ok ? 'saved' : 'error'));
     notify('New project — undo to restore the previous one');
-  }, [notify, reset]);
+  }, [clearSelection, notify, reset]);
 
   const handleOpenProject = useCallback(() => {
     projectInputRef.current?.click();
@@ -457,7 +703,7 @@ export default function App() {
           return;
         }
         replace(next);
-        setSelectedId(null);
+        clearSelection();
         setCropLayerId(null);
         setSaveState('saving');
         saveStoredDoc(next).then((ok) => setSaveState(ok ? 'saved' : 'error'));
@@ -466,7 +712,7 @@ export default function App() {
         notify('Could not open project');
       }
     },
-    [notify, replace]
+    [clearSelection, notify, replace]
   );
 
   const handleSaveProject = useCallback(() => {
@@ -483,7 +729,7 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return;
       }
-      if (cropLayerId) return;
+      if (cropLayerId || stickerLibraryOpen || exportDialogOpen) return;
       const mod = event.metaKey || event.ctrlKey;
 
       if (mod && event.shiftKey && event.key.toLowerCase() === 's') {
@@ -509,7 +755,18 @@ export default function App() {
       }
       if (mod && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        handleExport();
+        openExport();
+        return;
+      }
+      if (mod && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        selectMany(docRef.current.layers.filter((layer) => !layer.hidden).map((layer) => layer.id));
+        return;
+      }
+      if (mod && event.key.toLowerCase() === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) ungroupSelection();
+        else groupSelection();
         return;
       }
       if (mod && event.key.toLowerCase() === 'd' && selectedId) {
@@ -517,37 +774,48 @@ export default function App() {
         duplicateLayer(selectedId);
         return;
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+      if ((event.key === 'Delete' || event.key === 'Backspace') && (selectedId || selectedIds.length)) {
         event.preventDefault();
-        deleteLayer(selectedId);
+        deleteSelection();
         return;
       }
       if (event.key === 'Escape') {
-        setSelectedId(null);
+        clearSelection();
         return;
       }
-      if (selectedId && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      if (selectedIds.length && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
         event.preventDefault();
         const step = event.shiftKey ? 10 : 1;
         const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
         const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
-        updateLayer(selectedId, (layer) => ({ x: layer.x + dx, y: layer.y + dy }));
+        const movable = selectedLayers.filter((layer) => !layer.locked).map((layer) => layer.id);
+        if (movable.length) {
+          updateLayers(movable, (layer) => ({ x: layer.x + dx, y: layer.y + dy }));
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    clearSelection,
     cropLayerId,
-    deleteLayer,
+    deleteSelection,
     duplicateLayer,
-    handleExport,
+    exportDialogOpen,
+    groupSelection,
     handleOpenProject,
     handleSaveProject,
+    openExport,
     redo,
     selectedId,
+    selectedIds,
+    selectedLayers,
+    selectMany,
+    stickerLibraryOpen,
     undo,
-    updateLayer,
+    ungroupSelection,
+    updateLayers,
   ]);
 
   const addFromInput = (event, options) => {
@@ -563,7 +831,7 @@ export default function App() {
         canRedo={canRedo}
         onUndo={undo}
         onRedo={redo}
-        onExport={handleExport}
+        onExport={openExport}
         exporting={exporting}
         onNewProject={handleNewProject}
         onOpenProject={handleOpenProject}
@@ -577,47 +845,59 @@ export default function App() {
         <LayersPanel
           layers={doc.layers}
           background={doc.background}
-          selectedId={selectedLayer ? selectedId : null}
-          onSelect={setSelectedId}
+          selectedIds={selectedIds}
+          activeId={selectedId}
+          onSelect={selectLayer}
           onToggleVisibility={toggleVisibility}
+          onToggleLock={toggleLock}
+          onRename={renameLayer}
           onMove={moveLayer}
           onAddText={addText}
           onAddImage={() => imageInputRef.current?.click()}
+          onOpenStickers={() => setStickerLibraryOpen(true)}
         />
 
         <CanvasStage
           doc={doc}
-          selectedId={selectedId}
+          selectedIds={selectedIds}
           preview={preview}
           previewMode={previewMode}
           hydrating={saveState === 'loading'}
           onPreviewModeChange={setPreviewMode}
-          onSelect={setSelectedId}
+          onSelect={selectLayer}
+          onSelectMany={selectMany}
           onUpdateLayer={updateLayer}
           onAddBackground={() => bgInputRef.current?.click()}
           onAddText={addText}
           onDropFiles={(files) => addImageFiles(files, { autoBackground: true })}
           onEditText={(id) => {
-            setSelectedId(id);
+            selectLayer(id);
             setFocusToken((value) => value + 1);
           }}
         />
 
         <Inspector
-          layer={selectedLayer}
+          layers={selectedLayers}
+          activeId={selectedId}
           background={doc.background}
           focusToken={focusToken}
           onUpdateLayer={updateLayer}
           onUpdateBackground={updateBackground}
           onPlace={placeLayer}
           onDuplicate={() => selectedLayer && duplicateLayer(selectedLayer.id)}
-          onDelete={() => selectedLayer && deleteLayer(selectedLayer.id)}
+          onDelete={deleteSelection}
           onBringToFront={() => selectedLayer && bringToFront(selectedLayer.id)}
           onSendToBack={() => selectedLayer && sendToBack(selectedLayer.id)}
           onMakeBackground={makeBackground}
           onFillCanvas={fillCanvas}
           onStartCrop={setCropLayerId}
           onClearCanvas={handleClearCanvas}
+          onAlign={alignSelection}
+          onDistribute={distributeSelection}
+          onGroup={groupSelection}
+          onUngroup={ungroupSelection}
+          onToggleLock={toggleLock}
+          onRename={renameLayer}
           layersCount={doc.layers.length}
         />
       </main>
@@ -651,6 +931,21 @@ export default function App() {
           onApply={applyCrop}
           onCancel={() => setCropLayerId(null)}
           onRotate={rotateCropImage}
+        />
+      ) : null}
+
+      {stickerLibraryOpen ? (
+        <StickerLibrary onAdd={addSticker} onClose={() => setStickerLibraryOpen(false)} />
+      ) : null}
+
+      {exportDialogOpen ? (
+        <ExportDialog
+          selectedCount={selectedIds.length}
+          exporting={exporting}
+          copying={copying}
+          onClose={() => setExportDialogOpen(false)}
+          onExport={runExport}
+          onCopy={copySelection}
         />
       ) : null}
 

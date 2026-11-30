@@ -130,11 +130,12 @@ export default function TopBar({
         <button
           type="button"
           className={`btn btn-primary export-btn ${exporting ? 'is-loading' : ''}`}
+          title="Export PNG, JPG or WebP"
           onClick={onExport}
           disabled={exporting}
         >
           {exporting ? <span className="spinner" /> : <Download size={15} />}
-          {exporting ? 'Preparing…' : 'Download PNG'}
+          {exporting ? 'Preparing…' : 'Export'}
         </button>
       </div>
     </header>

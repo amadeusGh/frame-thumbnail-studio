@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Scan, Type, ZoomIn, ZoomOut } from 'lucide-react';
+import { ImagePlus, Lock, Scan, Type, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   CANVAS_H,
   CANVAS_W,
   backgroundCss,
   imageFilterCss,
   imagePlacement,
+  layerBounds,
+  selectionBounds,
   textShadowCss,
   withAlpha,
 } from '../lib/editor';
@@ -103,12 +105,13 @@ function resizeRect(interaction, point) {
 
 export default function CanvasStage({
   doc,
-  selectedId,
+  selectedIds,
   preview,
   previewMode,
   hydrating,
   onPreviewModeChange,
   onSelect,
+  onSelectMany,
   onUpdateLayer,
   onAddBackground,
   onAddText,
@@ -119,16 +122,20 @@ export default function CanvasStage({
   const canvasRef = useRef(null);
   const layersRef = useRef(doc.layers);
   const interactionRef = useRef(null);
+  const marqueeRef = useRef(null);
   layersRef.current = doc.layers;
 
   const [fitScale, setFitScale] = useState(0.55);
   const [zoom, setZoom] = useState(1);
   const [interaction, setInteraction] = useState(null);
   const [guides, setGuides] = useState([]);
+  const [marquee, setMarquee] = useState(null);
   const [dragDepth, setDragDepth] = useState(0);
   const [dropActive, setDropActive] = useState(false);
 
-  const selectedLayer = doc.layers.find((layer) => layer.id === selectedId) || null;
+  const selectedLayers = doc.layers.filter((layer) => selectedIds.includes(layer.id));
+  const selectedLayer = selectedLayers.length === 1 ? selectedLayers[0] : null;
+  const multiBounds = selectedLayers.length > 1 ? selectionBounds(selectedLayers) : null;
   const displayScale = fitScale * zoom;
   const framesCount = doc.layers.length;
 
@@ -170,9 +177,33 @@ export default function CanvasStage({
   };
 
   const activate = (event, layer, mode, handle = null, cursor = 'grabbing') => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || preview) return;
     event.stopPropagation();
-    onSelect(layer.id);
+    const modifier = event.shiftKey || event.metaKey || event.ctrlKey;
+    if (modifier) {
+      onSelect(layer.id, { toggle: true });
+      return;
+    }
+    if (!selectedIds.includes(layer.id)) onSelect(layer.id);
+    if (layer.locked) {
+      setGuides([]);
+      event.preventDefault();
+      return;
+    }
+
+    const effectiveIds = selectedIds.includes(layer.id)
+      ? selectedIds
+      : layer.groupId
+        ? layersRef.current
+            .filter((item) => item.groupId === layer.groupId)
+            .map((item) => item.id)
+        : [layer.id];
+    const origins = effectiveIds
+      .map((id) => layersRef.current.find((item) => item.id === id))
+      .filter((item) => item && !item.locked && !item.hidden)
+      .map((item) => ({ id: item.id, x: item.x, y: item.y }));
+    if (!origins.length) return;
+
     const origin = { ...layer };
     const point = pointFromEvent(event);
     const centerX = origin.x + origin.w / 2;
@@ -185,11 +216,34 @@ export default function CanvasStage({
       pointerId: event.pointerId,
       start: point,
       origin,
+      origins,
       handle,
       rotationOffset: origin.rotation - (pointerAngle + 90),
     };
     setInteraction({ mode, cursor });
     setGuides([]);
+    try {
+      canvasRef.current.setPointerCapture(event.pointerId);
+    } catch {
+      /* noop */
+    }
+    event.preventDefault();
+  };
+
+  const startMarquee = (event) => {
+    if (event.button !== 0 || preview || event.target !== event.currentTarget) return;
+    const point = pointFromEvent(event);
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+    interactionRef.current = {
+      mode: 'marquee',
+      pointerId: event.pointerId,
+      start: point,
+      additive,
+    };
+    const rect = { x: point.x, y: point.y, w: 0, h: 0 };
+    marqueeRef.current = rect;
+    setMarquee(rect);
+    setInteraction({ mode: 'marquee', cursor: 'crosshair' });
     try {
       canvasRef.current.setPointerCapture(event.pointerId);
     } catch {
@@ -204,18 +258,37 @@ export default function CanvasStage({
     event.preventDefault();
     const point = pointFromEvent(event);
 
+    if (active.mode === 'marquee') {
+      const rect = {
+        x: Math.min(active.start.x, point.x),
+        y: Math.min(active.start.y, point.y),
+        w: Math.abs(point.x - active.start.x),
+        h: Math.abs(point.y - active.start.y),
+      };
+      marqueeRef.current = rect;
+      setMarquee(rect);
+      return;
+    }
+
     if (active.mode === 'move') {
       const rawX = active.origin.x + (point.x - active.start.x);
       const rawY = active.origin.y + (point.y - active.start.y);
+      const others = layersRef.current.filter(
+        (item) => !active.origins.some((origin) => origin.id === item.id)
+      );
       const snapped = snapMove(
         rawX,
         rawY,
         active.origin,
-        layersRef.current,
+        others,
         7 / Math.max(displayScale, 0.05)
       );
+      const dx = snapped.x - active.origin.x;
+      const dy = snapped.y - active.origin.y;
       setGuides(snapped.guides);
-      onUpdateLayer(active.layerId, { x: snapped.x, y: snapped.y });
+      active.origins.forEach((origin) => {
+        onUpdateLayer(origin.id, { x: origin.x + dx, y: origin.y + dy });
+      });
       return;
     }
 
@@ -239,6 +312,31 @@ export default function CanvasStage({
     const active = interactionRef.current;
     if (!active) return;
     if (event?.pointerId !== undefined && event.pointerId !== active.pointerId) return;
+
+    if (active.mode === 'marquee') {
+      const rect = marqueeRef.current;
+      const tiny = !rect || rect.w < 3 || rect.h < 3;
+      if (tiny) {
+        if (!active.additive) onSelectMany([], false);
+      } else {
+        const hits = layersRef.current
+          .filter((layer) => {
+            if (layer.hidden) return false;
+            const box = layerBounds(layer);
+            return (
+              box.x < rect.x + rect.w &&
+              box.x + box.w > rect.x &&
+              box.y < rect.y + rect.h &&
+              box.y + box.h > rect.y
+            );
+          })
+          .map((layer) => layer.id);
+        onSelectMany(hits, active.additive);
+      }
+      marqueeRef.current = null;
+      setMarquee(null);
+    }
+
     interactionRef.current = null;
     setInteraction(null);
     setGuides([]);
@@ -276,10 +374,12 @@ export default function CanvasStage({
       return (
         <div
           key={layer.id}
-          className={`canvas-layer text-layer ${selectedId === layer.id ? 'is-selected' : ''}`}
+          className={`canvas-layer text-layer ${selectedIds.includes(layer.id) ? 'is-selected' : ''} ${
+            layer.locked ? 'is-locked' : ''
+          }`}
           style={{ ...style, justifyContent: justify }}
           onPointerDown={(event) => activate(event, layer, 'move')}
-          onDoubleClick={() => onEditText(layer.id)}
+          onDoubleClick={() => !layer.locked && onEditText(layer.id)}
         >
           <div
             className="text-inner"
@@ -313,7 +413,9 @@ export default function CanvasStage({
     return (
       <div
         key={layer.id}
-        className={`canvas-layer image-layer ${selectedId === layer.id ? 'is-selected' : ''}`}
+        className={`canvas-layer image-layer ${selectedIds.includes(layer.id) ? 'is-selected' : ''} ${
+          layer.locked ? 'is-locked' : ''
+        }`}
         style={{ ...style, borderRadius: layer.radius }}
         onPointerDown={(event) => activate(event, layer, 'move')}
       >
@@ -395,10 +497,11 @@ export default function CanvasStage({
             >
               <div
                 className="canvas-clip"
-                style={{ background: backgroundCss(doc.background) }}
-                onPointerDown={(event) => {
-                  if (event.target === event.currentTarget) onSelect(null);
+                style={{
+                  background: backgroundCss(doc.background),
+                  cursor: interaction?.mode === 'marquee' ? 'crosshair' : undefined,
                 }}
+                onPointerDown={startMarquee}
               >
                 {doc.layers.map(renderLayer)}
               </div>
@@ -434,7 +537,7 @@ export default function CanvasStage({
 
               {selectedLayer && !selectedLayer.hidden && !preview ? (
                 <div
-                  className="selection"
+                  className={`selection ${selectedLayer.locked ? 'is-locked' : ''}`}
                   style={{
                     left: selectedLayer.x,
                     top: selectedLayer.y,
@@ -444,29 +547,76 @@ export default function CanvasStage({
                   }}
                 >
                   <div className="selection-border" />
-                  <div className="rotate-stem" />
-                  <button
-                    type="button"
-                    className="rotate-handle"
-                    title="Rotate · Shift = 15° steps"
-                    aria-label="Rotate layer"
-                    onPointerDown={(event) =>
-                      activate(event, selectedLayer, 'rotate', null, 'grabbing')
-                    }
-                  />
-                  {HANDLES.map((handle) => (
-                    <button
-                      key={handle.id}
-                      type="button"
-                      className={`resize-handle handle-${handle.id}`}
-                      style={{ cursor: handle.cursor }}
-                      aria-label={`Resize: ${handle.id}`}
-                      onPointerDown={(event) =>
-                        activate(event, selectedLayer, 'resize', handle, handle.cursor)
-                      }
-                    />
-                  ))}
+                  {selectedLayer.locked ? (
+                    <span className="selection-locked">
+                      <Lock size={10} /> Locked
+                    </span>
+                  ) : (
+                    <>
+                      <div className="rotate-stem" />
+                      <button
+                        type="button"
+                        className="rotate-handle"
+                        title="Rotate · Shift = 15° steps"
+                        aria-label="Rotate layer"
+                        onPointerDown={(event) =>
+                          activate(event, selectedLayer, 'rotate', null, 'grabbing')
+                        }
+                      />
+                      {HANDLES.map((handle) => (
+                        <button
+                          key={handle.id}
+                          type="button"
+                          className={`resize-handle handle-${handle.id}`}
+                          style={{ cursor: handle.cursor }}
+                          aria-label={`Resize: ${handle.id}`}
+                          onPointerDown={(event) =>
+                            activate(event, selectedLayer, 'resize', handle, handle.cursor)
+                          }
+                        />
+                      ))}
+                    </>
+                  )}
                 </div>
+              ) : null}
+
+              {multiBounds && !preview ? (
+                <>
+                  <div
+                    className="selection multi"
+                    style={{
+                      left: multiBounds.x,
+                      top: multiBounds.y,
+                      width: multiBounds.w,
+                      height: multiBounds.h,
+                    }}
+                  >
+                    <div className="selection-border" />
+                    <span className="selection-count">{selectedLayers.length} selected</span>
+                  </div>
+                  {selectedLayers.map((layer) => {
+                    const box = layerBounds(layer);
+                    return (
+                      <div
+                        key={`outline-${layer.id}`}
+                        className={`selected-outline ${layer.locked ? 'is-locked' : ''}`}
+                        style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+                      />
+                    );
+                  })}
+                </>
+              ) : null}
+
+              {marquee ? (
+                <div
+                  className="marquee"
+                  style={{
+                    left: marquee.x,
+                    top: marquee.y,
+                    width: marquee.w,
+                    height: marquee.h,
+                  }}
+                />
               ) : null}
             </div>
           </div>

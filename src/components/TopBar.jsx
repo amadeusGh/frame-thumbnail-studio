@@ -5,6 +5,7 @@ import {
   FilePlus,
   FolderOpen,
   Frame,
+  LayoutTemplate,
   Redo2,
   Save,
   Undo2,
@@ -34,6 +35,7 @@ export default function TopBar({
   onNewProject,
   onOpenProject,
   onSaveProject,
+  onTemplates,
   saveState,
   preview,
   onTogglePreview,
@@ -85,6 +87,15 @@ export default function TopBar({
             onClick={onSaveProject}
           >
             <Save size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Templates"
+            aria-label="Templates"
+            onClick={onTemplates}
+          >
+            <LayoutTemplate size={15} />
           </button>
         </div>
 

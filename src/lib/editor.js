@@ -415,3 +415,68 @@ export function createImageLayer(src, naturalW, naturalH, overrides = {}) {
 export function initialDoc() {
   return { background: { ...DEFAULT_BACKGROUND }, layers: [] };
 }
+
+// Text Style model
+export const DEFAULT_TEXT_STYLE = {
+  fontFamily: 'Montserrat',
+  fontSize: 92,
+  fontWeight: 900,
+  italic: false,
+  align: 'center',
+  color: '#ffffff',
+  lineHeight: 1.05,
+  letterSpacing: -1,
+  uppercase: false,
+  bgEnabled: false,
+  bgColor: '#d7ff3e',
+  bgOpacity: 1,
+  bgPadding: 24,
+  bgRadius: 16,
+  strokeEnabled: false,
+  strokeColor: '#000000',
+  strokeWidth: 2,
+  shadowEnabled: true,
+  shadowColor: '#000000',
+  shadowOpacity: 0.5,
+  shadowBlur: 26,
+  shadowX: 0,
+  shadowY: 10,
+};
+
+export function createTextStyle(overrides = {}) {
+  return {
+    id: uid(),
+    name: 'Untitled Style',
+    ...DEFAULT_TEXT_STYLE,
+    ...overrides,
+  };
+}
+
+export function applyTextStyle(layer, style) {
+  if (!layer || !style || layer.type !== 'text') return layer;
+  const { id, name, ...props } = style;
+  return { ...layer, ...props };
+}
+
+// Layout Template model
+export function createLayoutTemplate(overrides = {}) {
+  return {
+    id: uid(),
+    name: 'Untitled Template',
+    thumb: '', // data:image/png;base64
+    layers: [],
+    background: { ...DEFAULT_BACKGROUND },
+    ...overrides,
+  };
+}
+
+// Generate thumbnail for a template (160x90)
+export async function generateTemplateThumb(doc) {
+  const { renderThumbnail } = await import('./exportThumbnail.js');
+  const blob = await renderThumbnail(doc, { format: 'png', scale: 0.125 }); // 160x90 from 1280x720
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(blob);
+  });
+}

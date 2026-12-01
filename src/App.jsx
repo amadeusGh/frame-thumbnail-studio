@@ -6,13 +6,18 @@ import Inspector from './components/Inspector';
 import CropDialog from './components/CropDialog';
 import ExportDialog from './components/ExportDialog';
 import StickerLibrary from './components/StickerLibrary';
+import TemplateLibrary from './components/TemplateLibrary';
+import TemplateNameDialog from './components/TemplateNameDialog';
+import TextStyleDialog from './components/TextStyleDialog';
 import { useHistory } from './lib/useHistory';
 import {
   CANVAS_H,
   CANVAS_W,
   DEFAULT_CROP,
+  DEFAULT_TEXT_STYLE,
   createImageLayer,
   createTextLayer,
+  generateTemplateThumb,
   initialDoc,
   layerBounds,
   selectionBounds,
@@ -22,9 +27,13 @@ import {
 import { copyThumbnail, downloadThumbnail, rotateImageData } from './lib/exportThumbnail';
 import {
   downloadProject,
+  loadLayoutTemplates,
   loadStoredDoc,
+  loadTextStyles,
   parseProject,
+  saveLayoutTemplates,
   saveStoredDoc,
+  saveTextStyles,
 } from './lib/storage';
 
 function readFileAsDataURL(file) {
@@ -78,6 +87,10 @@ export default function App() {
   const [previewMode, setPreviewMode] = useState('desktop');
   const [cropLayerId, setCropLayerId] = useState(null);
   const [saveState, setSaveState] = useState('loading');
+  const [textStyles, setTextStyles] = useState([]);
+  const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
+  const [layoutTemplates, setLayoutTemplates] = useState([]);
+  const [templateNameDialog, setTemplateNameDialog] = useState(null);
 
   const toastTimer = useRef(null);
   const saveTimer = useRef(null);
@@ -192,6 +205,127 @@ export default function App() {
     }
   }, [cropLayerId, doc.layers]);
 
+  // Load text styles on startup
+  useEffect(() => {
+    let cancelled = false;
+    loadTextStyles().then((styles) => {
+      if (!cancelled) setTextStyles(styles);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Load layout templates on startup
+  useEffect(() => {
+    let cancelled = false;
+    loadLayoutTemplates().then((templates) => {
+      if (!cancelled) setLayoutTemplates(templates);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const applyTemplate = useCallback((template) => {
+    const nextDoc = {
+      background: { ...template.background },
+      layers: template.layers.map((layer) => ({
+        ...layer,
+        id: uid(),
+        groupId: null,
+        customName: layer.customName || '',
+      })),
+    };
+    replace(nextDoc);
+    clearSelection();
+    setCropLayerId(null);
+    notify(`Template "${template.name}" applied`);
+    setTemplateLibraryOpen(false);
+  }, [clearSelection, notify, replace]);
+
+  const saveAsTemplate = useCallback(() => {
+    if (!docRef.current.layers.length) {
+      notify('Nothing to save as template');
+      return;
+    }
+    setTemplateNameDialog({ defaultName: 'My Template', onSave: handleTemplateNameSave });
+  }, [notify]);
+
+  const handleTemplateNameSave = useCallback(async (name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+
+    // Generate thumbnail
+    const thumb = await generateTemplateThumb(docRef.current);
+
+    const template = {
+      id: uid(),
+      name: trimmed,
+      thumb,
+      layers: docRef.current.layers.map((layer) => ({
+        type: layer.type,
+        x: layer.x,
+        y: layer.y,
+        w: layer.w,
+        h: layer.h,
+        rotation: layer.rotation,
+        opacity: layer.opacity,
+        hidden: layer.hidden,
+        locked: layer.locked,
+        fit: layer.fit,
+        radius: layer.radius,
+        crop: layer.crop,
+        name: layer.name,
+        customName: layer.customName,
+        // Text-specific
+        text: layer.text,
+        fontFamily: layer.fontFamily,
+        fontSize: layer.fontSize,
+        fontWeight: layer.fontWeight,
+        italic: layer.italic,
+        align: layer.align,
+        color: layer.color,
+        lineHeight: layer.lineHeight,
+        letterSpacing: layer.letterSpacing,
+        uppercase: layer.uppercase,
+        bgEnabled: layer.bgEnabled,
+        bgColor: layer.bgColor,
+        bgOpacity: layer.bgOpacity,
+        bgPadding: layer.bgPadding,
+        bgRadius: layer.bgRadius,
+        strokeEnabled: layer.strokeEnabled,
+        strokeColor: layer.strokeColor,
+        strokeWidth: layer.strokeWidth,
+        shadowEnabled: layer.shadowEnabled,
+        shadowColor: layer.shadowColor,
+        shadowOpacity: layer.shadowOpacity,
+        shadowBlur: layer.shadowBlur,
+        shadowX: layer.shadowX,
+        shadowY: layer.shadowY,
+        // Image-specific
+        src: layer.src,
+        naturalW: layer.naturalW,
+        naturalH: layer.naturalH,
+        overlayColor: layer.overlayColor,
+        overlayOpacity: layer.overlayOpacity,
+        flipH: layer.flipH,
+        flipV: layer.flipV,
+        filters: layer.filters,
+      })),
+      background: { ...docRef.current.background },
+    };
+
+    const nextTemplates = [...layoutTemplates, template];
+    setLayoutTemplates(nextTemplates);
+    await saveLayoutTemplates(nextTemplates);
+    notify(`Template "${name}" saved`);
+  }, [layoutTemplates, notify]);
+
+  const deleteTemplate = useCallback(async (id) => {
+    if (!confirm('Delete this template?')) return;
+    const nextTemplates = layoutTemplates.filter((t) => t.id !== id);
+    setLayoutTemplates(nextTemplates);
+    await saveLayoutTemplates(nextTemplates);
+    notify('Template deleted');
+  }, [layoutTemplates, notify]);
+
   const updateLayer = useCallback(
     (id, patch) => {
       update((current) => ({
@@ -226,6 +360,13 @@ export default function App() {
     },
     [update]
   );
+
+  const onTextStyle = useCallback((style) => {
+    const { id, name, ...props } = style;
+    if (selectedLayer) {
+      updateLayer(selectedLayer.id, props);
+    }
+  }, [selectedLayer, updateLayer]);
 
   const selectMany = useCallback(
     (ids, additive = false) => {
@@ -836,6 +977,7 @@ export default function App() {
         onNewProject={handleNewProject}
         onOpenProject={handleOpenProject}
         onSaveProject={handleSaveProject}
+        onTemplates={() => setTemplateLibraryOpen(true)}
         saveState={saveState}
         preview={preview}
         onTogglePreview={togglePreview}
@@ -898,6 +1040,9 @@ export default function App() {
           onUngroup={ungroupSelection}
           onToggleLock={toggleLock}
           onRename={renameLayer}
+          onTextStyle={onTextStyle}
+          setTextStyles={setTextStyles}
+          textStyles={textStyles}
           layersCount={doc.layers.length}
         />
       </main>
@@ -946,6 +1091,24 @@ export default function App() {
           onClose={() => setExportDialogOpen(false)}
           onExport={runExport}
           onCopy={copySelection}
+        />
+      ) : null}
+
+      {templateLibraryOpen ? (
+        <TemplateLibrary
+          templates={layoutTemplates}
+          onApply={applyTemplate}
+          onSaveAsTemplate={saveAsTemplate}
+          onDelete={deleteTemplate}
+          onClose={() => setTemplateLibraryOpen(false)}
+        />
+      ) : null}
+
+      {templateNameDialog ? (
+        <TemplateNameDialog
+          defaultName={templateNameDialog.defaultName}
+          onSave={templateNameDialog.onSave}
+          onClose={() => setTemplateNameDialog(null)}
         />
       ) : null}
 

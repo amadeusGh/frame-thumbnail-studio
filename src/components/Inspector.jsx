@@ -28,7 +28,9 @@ import {
   MoveHorizontal,
   MoveVertical,
   RotateCcw,
+  Save,
   SendToBack,
+  Star,
   Trash2,
   Type,
   Ungroup,
@@ -41,8 +43,10 @@ import {
   SOLID_PRESETS,
   isCropped,
   layerLabel,
+  DEFAULT_TEXT_STYLE,
 } from '../lib/editor';
 import { ColorField, NumberField, Section, Segmented, Slider, Switch } from './ui';
+import TextStyleDialog from './TextStyleDialog';
 
 const ALIGN_OPTIONS = [
   { value: 'left', icon: <AlignLeft size={14} />, title: 'Align left' },
@@ -224,9 +228,13 @@ function TextInspector({
   onSendToBack,
   onToggleLock,
   onRename,
+  onTextStyle,
+  setTextStyles,
+  textStyles = [],
 }) {
   const set = (patch) => onUpdateLayer(layer.id, patch);
   const textRef = useRef(null);
+  const [styleDialog, setStyleDialog] = useState(null);
 
   useEffect(() => {
     if (focusToken > 0) {
@@ -238,6 +246,11 @@ function TextInspector({
     }
     return undefined;
   }, [focusToken]);
+
+  const currentStyle = textStyles.find((s) => {
+    const keys = Object.keys(DEFAULT_TEXT_STYLE);
+    return keys.every((k) => layer[k] === s[k]);
+  });
 
   return (
     <div className="inspector-body">
@@ -252,7 +265,54 @@ function TextInspector({
         />
       </Section>
 
+      <Section
+        title="Text Style"
+        action={
+          <button
+            type="button"
+            className="icon-btn"
+            title="Save as style"
+            aria-label="Save as style"
+            onClick={() => setStyleDialog({ layer, styles: textStyles, onSave: onTextStyle, setStyles: setTextStyles, editingStyleId: null })}
+          >
+            <Star size={14} />
+          </button>
+        }
+      >
+        <label className="select-field">
+          <select
+            className="select"
+            value={currentStyle?.id || ''}
+            onChange={(event) => {
+              const style = textStyles.find((s) => s.id === event.target.value);
+              if (style) onTextStyle(style);
+            }}
+          >
+            <option value="">— No style —</option>
+            {textStyles.map((style) => (
+              <option key={style.id} value={style.id}>
+                {style.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Section>
+
       <Section title="Font">
+
+      {styleDialog && (
+        <TextStyleDialog
+          currentStyle={styleDialog.layer}
+          onSave={styleDialog.onSave}
+          onClose={() => setStyleDialog(null)}
+          onApply={(style) => {
+            onTextStyle(style);
+            setStyleDialog(null);
+          }}
+          styles={styleDialog.styles}
+          setStyles={styleDialog.setStyles || setTextStyles}
+        />
+      )}
         <label className="select-field">
           <select
             className="select"
@@ -885,6 +945,9 @@ export default function Inspector({
   onUngroup,
   onToggleLock,
   onRename,
+  onTextStyle,
+  setTextStyles,
+  textStyles,
   layersCount,
 }) {
   const scrollRef = useRef(null);
@@ -941,6 +1004,9 @@ export default function Inspector({
                 onSendToBack={onSendToBack}
                 onToggleLock={onToggleLock}
                 onRename={onRename}
+                onTextStyle={onTextStyle}
+                setTextStyles={setTextStyles}
+                textStyles={textStyles}
               />
             ) : (
               <ImageInspector

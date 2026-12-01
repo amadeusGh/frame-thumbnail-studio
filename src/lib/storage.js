@@ -9,8 +9,13 @@ import {
   uid,
 } from './editor';
 
+const STYLE_STORE = 'textStyles';
+const TEMPLATE_STORE = 'layoutTemplates';
+const LOCAL_STYLE_KEY = 'frame.styles.v1';
+const LOCAL_TEMPLATE_KEY = 'frame.templates.v1';
+
 const DB_NAME = 'frame-thumbnail-studio';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'documents';
 const CURRENT_KEY = 'current';
 const LOCAL_KEY = 'frame.doc.v1';
@@ -24,10 +29,18 @@ function openDatabase() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = (event) => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE)) {
           db.createObjectStore(STORE);
+        }
+        if (event.oldVersion < 2) {
+          if (!db.objectStoreNames.contains(STYLE_STORE)) {
+            db.createObjectStore(STYLE_STORE);
+          }
+          if (!db.objectStoreNames.contains(TEMPLATE_STORE)) {
+            db.createObjectStore(TEMPLATE_STORE);
+          }
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -191,4 +204,99 @@ export function parseProject(text) {
   } catch {
     return null;
   }
+}
+
+// Text Styles storage
+export async function loadTextStyles() {
+  try {
+    const db = await openDatabase();
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STYLE_STORE, 'readonly');
+      const request = tx.objectStore(STYLE_STORE).get('all');
+      request.onsuccess = () => resolve(request.result || { styles: [] });
+      request.onerror = () => reject(request.error);
+    });
+    if (record?.styles) return record.styles;
+  } catch {
+    /* fall through to localStorage */
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_STYLE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch { }
+  return [];
+}
+
+export async function saveTextStyles(styles) {
+  const payload = { styles, savedAt: Date.now() };
+  try {
+    const db = await openDatabase();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STYLE_STORE, 'readwrite');
+      tx.objectStore(STYLE_STORE).put(payload, 'all');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return true;
+  } catch {
+    try {
+      localStorage.setItem(LOCAL_STYLE_KEY, JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+// Layout Templates storage
+export async function loadLayoutTemplates() {
+  try {
+    const db = await openDatabase();
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(TEMPLATE_STORE, 'readonly');
+      const request = tx.objectStore(TEMPLATE_STORE).get('all');
+      request.onsuccess = () => resolve(request.result || { templates: [] });
+      request.onerror = () => reject(request.error);
+    });
+    if (record?.templates) return record.templates;
+  } catch {
+    /* fall through to localStorage */
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_TEMPLATE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch { }
+  return [];
+}
+
+export async function saveLayoutTemplates(templates) {
+  const payload = { templates, savedAt: Date.now() };
+  try {
+    const db = await openDatabase();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(TEMPLATE_STORE, 'readwrite');
+      tx.objectStore(TEMPLATE_STORE).put(payload, 'all');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return true;
+  } catch {
+    try {
+      localStorage.setItem(LOCAL_TEMPLATE_KEY, JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+// Ensure object stores exist
+export async function ensureAuxStores() {
+  try {
+    const db = await openDatabase();
+    if (!db.objectStoreNames.contains(STYLE_STORE) || !db.objectStoreNames.contains(TEMPLATE_STORE)) {
+      // Need to reopen with version bump - but we can't easily do that.
+      // For now just return; stores will be created on next upgrade.
+    }
+  } catch { }
 }

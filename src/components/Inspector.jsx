@@ -47,6 +47,7 @@ import {
 } from '../lib/editor';
 import { ColorField, NumberField, Section, Segmented, Slider, Switch } from './ui';
 import TextStyleDialog from './TextStyleDialog';
+import FontLoaderModal, { getLoadedFonts } from './FontLoader';
 
 const ALIGN_OPTIONS = [
   { value: 'left', icon: <AlignLeft size={14} />, title: 'Align left' },
@@ -231,10 +232,13 @@ function TextInspector({
   onTextStyle,
   setTextStyles,
   textStyles = [],
+  openEyedropper,
 }) {
   const set = (patch) => onUpdateLayer(layer.id, patch);
   const textRef = useRef(null);
   const [styleDialog, setStyleDialog] = useState(null);
+  const [fontModalOpen, setFontModalOpen] = useState(false);
+  const [loadedFonts, setLoadedFonts] = useState([]);
 
   useEffect(() => {
     if (focusToken > 0) {
@@ -299,33 +303,35 @@ function TextInspector({
       </Section>
 
       <Section title="Font">
-
-      {styleDialog && (
-        <TextStyleDialog
-          currentStyle={styleDialog.layer}
-          onSave={styleDialog.onSave}
-          onClose={() => setStyleDialog(null)}
-          onApply={(style) => {
-            onTextStyle(style);
-            setStyleDialog(null);
-          }}
-          styles={styleDialog.styles}
-          setStyles={styleDialog.setStyles || setTextStyles}
-        />
-      )}
-        <label className="select-field">
+        <div className="font-row">
           <select
             className="select"
             value={layer.fontFamily}
             onChange={(event) => set({ fontFamily: event.target.value })}
           >
-            {FONTS.map((font) => (
-              <option key={font.name} value={font.name} style={{ fontFamily: `"${font.name}"` }}>
-                {font.label}
-              </option>
-            ))}
+            {(() => {
+              const names = [
+                ...FONTS.map((f) => f.name),
+                ...getLoadedFonts(),
+                ...(loadedFonts || []),
+              ];
+              return [...new Set(names)].map((name) => (
+                <option key={name} value={name} style={{ fontFamily: `"${name}", sans-serif` }}>
+                  {name}
+                </option>
+              ));
+            })()}
           </select>
-        </label>
+          <button
+            type="button"
+            className="icon-btn font-library-btn"
+            title="Load Google Fonts"
+            aria-label="Load Google Fonts"
+            onClick={() => setFontModalOpen(true)}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7V4h16v3" /><path d="M9 20h6" /><path d="M12 4v16" /></svg>
+          </button>
+        </div>
 
         <div className="grid-2">
           <NumberField
@@ -386,7 +392,7 @@ function TextInspector({
       </Section>
 
       <Section title="Color & spacing">
-        <ColorField label="Text color" value={layer.color} onChange={(value) => set({ color: value })} />
+        <ColorField label="Text color" value={layer.color} onChange={(value) => set({ color: value })} onEyedropper={() => openEyedropper?.((hex) => set({ color: hex }), 'Text color')} />
         <div className="grid-2">
           <Slider
             label="Line height"
@@ -421,7 +427,7 @@ function TextInspector({
       >
         {layer.bgEnabled ? (
           <>
-            <ColorField label="Color" value={layer.bgColor} onChange={(value) => set({ bgColor: value })} />
+            <ColorField label="Color" value={layer.bgColor} onChange={(value) => set({ bgColor: value })} onEyedropper={() => openEyedropper?.((hex) => set({ bgColor: hex }), 'Background color')} />
             <Slider
               label="Opacity"
               value={Math.round(layer.bgOpacity * 100)}
@@ -464,7 +470,7 @@ function TextInspector({
       >
         {layer.strokeEnabled ? (
           <>
-            <ColorField label="Color" value={layer.strokeColor} onChange={(value) => set({ strokeColor: value })} />
+            <ColorField label="Color" value={layer.strokeColor} onChange={(value) => set({ strokeColor: value })} onEyedropper={() => openEyedropper?.((hex) => set({ strokeColor: hex }), 'Outline color')} />
             <Slider
               label="Width"
               value={layer.strokeWidth}
@@ -490,7 +496,7 @@ function TextInspector({
       >
         {layer.shadowEnabled ? (
           <>
-            <ColorField label="Color" value={layer.shadowColor} onChange={(value) => set({ shadowColor: value })} />
+            <ColorField label="Color" value={layer.shadowColor} onChange={(value) => set({ shadowColor: value })} onEyedropper={() => openEyedropper?.((hex) => set({ shadowColor: hex }), 'Shadow color')} />
             <Slider
               label="Strength"
               value={Math.round(layer.shadowOpacity * 100)}
@@ -533,6 +539,31 @@ function TextInspector({
           <Trash2 size={13} /> Delete
         </button>
       </div>
+
+      {styleDialog ? (
+        <TextStyleDialog
+          currentStyle={styleDialog.layer}
+          onSave={styleDialog.onSave}
+          onClose={() => setStyleDialog(null)}
+          onApply={(style) => {
+            onTextStyle(style);
+            setStyleDialog(null);
+          }}
+          styles={styleDialog.styles}
+          setStyles={styleDialog.setStyles || setTextStyles}
+          editingStyleId={styleDialog.editingStyleId}
+        />
+      ) : null}
+
+      <FontLoaderModal
+        isOpen={fontModalOpen}
+        currentFont={layer.fontFamily}
+        onClose={() => setFontModalOpen(false)}
+        onSelectFont={({ name }) => {
+          set({ fontFamily: name });
+          setLoadedFonts((prev) => (prev.includes(name) ? prev : [...prev, name]));
+        }}
+      />
     </div>
   );
 }
@@ -775,7 +806,7 @@ function MultiInspector({ layers, onAlign, onDistribute, onGroup, onUngroup, onD
   );
 }
 
-function CanvasInspector({ background, onUpdateBackground, onClear, layersCount }) {
+function CanvasInspector({ background, onUpdateBackground, onClear, layersCount, openEyedropper }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const timerRef = useRef(null);
 
@@ -821,8 +852,8 @@ function CanvasInspector({ background, onUpdateBackground, onClear, layersCount 
         {gradient ? (
           <>
             <div className="grid-2">
-              <ColorField label="From" value={background.from} onChange={(value) => update({ from: value })} />
-              <ColorField label="To" value={background.to} onChange={(value) => update({ to: value })} />
+              <ColorField label="From" value={background.from} onChange={(value) => update({ from: value })} onEyedropper={() => openEyedropper?.((hex) => update({ from: hex }), 'Gradient from')} />
+              <ColorField label="To" value={background.to} onChange={(value) => update({ to: value })} onEyedropper={() => openEyedropper?.((hex) => update({ to: hex }), 'Gradient to')} />
             </div>
             <Slider
               label="Angle"
@@ -838,6 +869,7 @@ function CanvasInspector({ background, onUpdateBackground, onClear, layersCount 
             label="Color"
             value={background.color}
             onChange={(value) => update({ color: value, type: 'solid' })}
+            onEyedropper={() => openEyedropper?.((hex) => update({ color: hex, type: 'solid' }), 'Background color')}
           />
         )}
       </Section>
@@ -949,6 +981,7 @@ export default function Inspector({
   setTextStyles,
   textStyles,
   layersCount,
+  openEyedropper,
 }) {
   const scrollRef = useRef(null);
   const layer = layers.length === 1 ? layers[0] : null;
@@ -1007,6 +1040,7 @@ export default function Inspector({
                 onTextStyle={onTextStyle}
                 setTextStyles={setTextStyles}
                 textStyles={textStyles}
+                openEyedropper={openEyedropper}
               />
             ) : (
               <ImageInspector
@@ -1039,6 +1073,7 @@ export default function Inspector({
               onUpdateBackground={onUpdateBackground}
               onClear={onClearCanvas}
               layersCount={layersCount}
+              openEyedropper={openEyedropper}
             />
           </div>
         </>

@@ -74,7 +74,7 @@ export function Slider({
   );
 }
 
-export function ColorField({ label, value, onChange }) {
+export function ColorField({ label, value, onChange, onEyedropper }) {
   const [text, setText] = useState(value || '#000000');
 
   useEffect(() => {
@@ -108,6 +108,17 @@ export function ColorField({ label, value, onChange }) {
         onBlur={() => setText(value || '#000000')}
         aria-label={label ? `${label}, HEX` : 'HEX'}
       />
+      {onEyedropper ? (
+        <button
+          type="button"
+          className="icon-btn eyedropper-btn"
+          title="Eyedropper — pick color from canvas (I)"
+          aria-label="Eyedropper"
+          onClick={onEyedropper}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 22l1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4-.4a2.1 2.1 0 1 1 3 3l-3.8 3.6a2.1 2.1 0 1 1-3-3l.4-.4Z"/></svg>
+        </button>
+      ) : null}
     </div>
   );
 }

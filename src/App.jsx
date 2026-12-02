@@ -25,6 +25,9 @@ import {
   uid,
 } from './lib/editor';
 import { copyThumbnail, downloadThumbnail, rotateImageData } from './lib/exportThumbnail';
+import { useEyedropper } from './lib/eyedropper';
+import { restoreLoadedFonts } from './components/FontLoader';
+import ColorPickerTool from './components/ColorPickerTool';
 import {
   downloadProject,
   loadLayoutTemplates,
@@ -101,6 +104,8 @@ export default function App() {
   const bgInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const projectInputRef = useRef(null);
+  const canvasClipRef = useRef(null);
+  const { isOpen: eyedropperOpen, snapshotRef, openEyedropper, closeEyedropper, captureSnapshot, handlePickColor } = useEyedropper();
 
   const selectedLayers = doc.layers.filter((layer) => selectedIds.includes(layer.id));
   const selectedLayer = selectedLayers.length === 1 ? selectedLayers[0] : null;
@@ -155,12 +160,26 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 2800);
   }, []);
 
+  const openEyedropperWithCapture = useCallback(
+    async (onPick) => {
+      const ok = await captureSnapshot(docRef.current);
+      if (!ok) {
+        notify('Could not read canvas colors');
+        return;
+      }
+      openEyedropper(onPick);
+    },
+    [captureSnapshot, openEyedropper, notify]
+  );
+
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   // Restore the last autosaved project from this browser.
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Restore Google Fonts links first so text renders correctly.
+      restoreLoadedFonts();
       const stored = await loadStoredDoc();
       if (cancelled) return;
       if (stored?.doc && docRef.current.layers.length === 0) {
@@ -1016,6 +1035,7 @@ export default function App() {
             selectLayer(id);
             setFocusToken((value) => value + 1);
           }}
+          canvasClipRef={canvasClipRef}
         />
 
         <Inspector
@@ -1044,6 +1064,7 @@ export default function App() {
           setTextStyles={setTextStyles}
           textStyles={textStyles}
           layersCount={doc.layers.length}
+          openEyedropper={openEyedropperWithCapture}
         />
       </main>
 
@@ -1113,6 +1134,14 @@ export default function App() {
       ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}
+
+      <ColorPickerTool
+        isOpen={eyedropperOpen}
+        snapshotRef={snapshotRef}
+        anchorRef={canvasClipRef}
+        onPickColor={handlePickColor}
+        onClose={closeEyedropper}
+      />
     </div>
   );
 }

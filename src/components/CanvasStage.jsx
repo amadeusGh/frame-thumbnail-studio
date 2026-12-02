@@ -23,15 +23,19 @@ const HANDLES = [
   { id: 'w', hx: -1, hy: 0, cursor: 'ew-resize' },
 ];
 
-function snapMove(x, y, origin, layers, threshold) {
-  const targetsX = [0, CANVAS_W / 2, CANVAS_W];
-  const targetsY = [0, CANVAS_H / 2, CANVAS_H];
-
+function snapTargets(layers, originId) {
+  const targetsX = [0, CANVAS_W / 3, CANVAS_W / 2, (CANVAS_W * 2) / 3, CANVAS_W];
+  const targetsY = [0, CANVAS_H / 3, CANVAS_H / 2, (CANVAS_H * 2) / 3, CANVAS_H];
   for (const layer of layers) {
-    if (layer.id === origin.id || layer.hidden) continue;
+    if (layer.id === originId || layer.hidden) continue;
     targetsX.push(layer.x, layer.x + layer.w / 2, layer.x + layer.w);
     targetsY.push(layer.y, layer.y + layer.h / 2, layer.y + layer.h);
   }
+  return { targetsX, targetsY };
+}
+
+function snapMove(x, y, origin, layers, threshold) {
+  const { targetsX, targetsY } = snapTargets(layers, origin.id);
 
   const ownX = [x, x + origin.w / 2, x + origin.w];
   const ownY = [y, y + origin.h / 2, y + origin.h];
@@ -64,6 +68,55 @@ function snapMove(x, y, origin, layers, threshold) {
       bestY ? { axis: 'y', pos: bestY.target } : null,
     ].filter(Boolean),
   };
+}
+
+function snapResize(rect, handle, origin, layers, threshold) {
+  const { targetsX, targetsY } = snapTargets(layers, origin.id);
+  let { x, y, w, h } = rect;
+  const guides = [];
+
+  const nearest = (value, targets) => {
+    let best = null;
+    for (const target of targets) {
+      const delta = target - value;
+      if (Math.abs(delta) <= threshold && (!best || Math.abs(delta) < Math.abs(best.delta))) {
+        best = { delta, target };
+      }
+    }
+    return best;
+  };
+
+  if (handle.hx === 1) {
+    const hit = nearest(x + w, targetsX);
+    if (hit) {
+      w = Math.max(24, w + hit.delta);
+      guides.push({ axis: 'x', pos: hit.target });
+    }
+  } else if (handle.hx === -1) {
+    const hit = nearest(x, targetsX);
+    if (hit) {
+      x += hit.delta;
+      w = Math.max(24, w - hit.delta);
+      guides.push({ axis: 'x', pos: hit.target });
+    }
+  }
+
+  if (handle.hy === 1) {
+    const hit = nearest(y + h, targetsY);
+    if (hit) {
+      h = Math.max(24, h + hit.delta);
+      guides.push({ axis: 'y', pos: hit.target });
+    }
+  } else if (handle.hy === -1) {
+    const hit = nearest(y, targetsY);
+    if (hit) {
+      y += hit.delta;
+      h = Math.max(24, h - hit.delta);
+      guides.push({ axis: 'y', pos: hit.target });
+    }
+  }
+
+  return { x, y, w, h, guides };
 }
 
 function resizeRect(interaction, point) {
@@ -117,6 +170,7 @@ export default function CanvasStage({
   onAddText,
   onDropFiles,
   onEditText,
+  canvasClipRef,
 }) {
   const scrollRef = useRef(null);
   const canvasRef = useRef(null);
@@ -293,8 +347,24 @@ export default function CanvasStage({
     }
 
     if (active.mode === 'resize') {
-      setGuides([]);
-      onUpdateLayer(active.layerId, resizeRect(active, point));
+      const rect = resizeRect(active, point);
+      const others = layersRef.current.filter(
+        (item) => !active.origins.some((origin) => origin.id === item.id)
+      );
+      const snapped = snapResize(
+        rect,
+        active.handle,
+        active.origin,
+        others,
+        12 / Math.max(displayScale, 0.05)
+      );
+      setGuides(snapped.guides);
+      onUpdateLayer(active.layerId, {
+        x: snapped.x,
+        y: snapped.y,
+        w: snapped.w,
+        h: snapped.h,
+      });
       return;
     }
 
@@ -496,6 +566,7 @@ export default function CanvasStage({
               onPointerCancel={endInteraction}
             >
               <div
+                ref={canvasClipRef}
                 className="canvas-clip"
                 style={{
                   background: backgroundCss(doc.background),

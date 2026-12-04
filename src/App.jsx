@@ -8,6 +8,7 @@ import ExportDialog from './components/ExportDialog';
 import StickerLibrary from './components/StickerLibrary';
 import TemplateLibrary from './components/TemplateLibrary';
 import TemplateNameDialog from './components/TemplateNameDialog';
+import SearchResultsPreview from './components/SearchResultsPreview';
 import TextStyleDialog from './components/TextStyleDialog';
 import { useHistory } from './lib/useHistory';
 import {
@@ -94,6 +95,7 @@ export default function App() {
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
   const [layoutTemplates, setLayoutTemplates] = useState([]);
   const [templateNameDialog, setTemplateNameDialog] = useState(null);
+  const [searchPreviewOpen, setSearchPreviewOpen] = useState(false);
 
   const toastTimer = useRef(null);
   const saveTimer = useRef(null);
@@ -1000,6 +1002,7 @@ export default function App() {
         saveState={saveState}
         preview={preview}
         onTogglePreview={togglePreview}
+        onSearchPreview={() => setSearchPreviewOpen(true)}
       />
 
       <main className="workspace">
@@ -1131,6 +1134,10 @@ export default function App() {
           onSave={templateNameDialog.onSave}
           onClose={() => setTemplateNameDialog(null)}
         />
+      ) : null}
+
+      {searchPreviewOpen ? (
+        <SearchResultsPreview doc={doc} onClose={() => setSearchPreviewOpen(false)} />
       ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}

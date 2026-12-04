@@ -8,6 +8,7 @@ import {
   LayoutTemplate,
   Redo2,
   Save,
+  Search,
   Undo2,
 } from 'lucide-react';
 
@@ -39,6 +40,7 @@ export default function TopBar({
   saveState,
   preview,
   onTogglePreview,
+  onSearchPreview,
 }) {
   return (
     <header className="topbar">
@@ -98,6 +100,16 @@ export default function TopBar({
             <LayoutTemplate size={15} />
           </button>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-secondary preview-toggle"
+          title="Check how your thumbnail looks on a YouTube search page"
+          onClick={onSearchPreview}
+        >
+          <Search size={15} />
+          <span>CTR check</span>
+        </button>
 
         <button
           type="button"

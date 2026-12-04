@@ -15,7 +15,7 @@
 
 ## Overview
 
-**frame.** is a minimalist thumbnail studio that runs entirely in the browser. Compose a 1280 × 720 YouTube preview from images, text, and built-in SVG stickers, fine-tune every layer, preview it inside a mock YouTube interface, and export a ready-to-upload PNG, JPG, or WebP — no account, backend, or server-side upload required.
+**frame.** is a minimalist thumbnail studio that runs entirely in the browser. Compose a 1280 × 720 YouTube preview from images, text, and built-in SVG stickers, fine-tune every layer, preview it inside a mock YouTube interface, check it at true search-result size with a CTR checklist, and export a ready-to-upload PNG, JPG, or WebP — no account, backend, or server-side upload required.
 
 The editor is built around a single idea: a background image is not a special entity. It is just a layer that fills the canvas and sits at the bottom of the stack.
 
@@ -37,6 +37,8 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 - Marquee selection: drag on empty canvas space to select overlapping layers.
 - Align six edges or distribute three or more layers evenly.
 - Group layers so they select and move as one unit.
+- Smart snap guides for moves and resizes: canvas edges, thirds, center, and every other layer's edges and centers.
+- Eyedropper color picker with a magnifier HUD, available on text, background, outline, shadow, and gradient stops. Sampling uses the offscreen canvas renderer, so it works with any image on the artboard.
 
 ### Stickers
 
@@ -55,13 +57,16 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 
 ### Text
 
-- 12 Google Fonts: Montserrat, Inter, Manrope, Oswald, Roboto Condensed, Rubik, Unbounded, Russo One, Bebas Neue, Playfair Display, Caveat, and Press Start 2P.
+- 12 built-in Google Fonts: Montserrat, Inter, Manrope, Oswald, Roboto Condensed, Rubik, Unbounded, Russo One, Bebas Neue, Playfair Display, Caveat, and Press Start 2P.
+- Google Fonts loader with 80+ curated families, category filters, search, and support for custom family names.
+- Loaded fonts are persisted in the browser and restored automatically on the next visit.
 - Font size, weight (400–900), bold, italic, and uppercase.
 - Left, center, and right alignment.
 - Line height, tracking, and text color.
 - Text background plate with color, opacity, padding, and corner radius.
 - Outline with adjustable color and width.
 - Drop shadow with color, opacity, blur, and X / Y offset.
+- Save text formatting as reusable style presets, with thumbnail previews and custom names.
 
 ### Images
 
@@ -79,6 +84,21 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 - Toggle a YouTube interface overlay directly over the canvas: title, channel avatar, view count, and duration badge.
 - **Desktop** and **Mobile 1:1** modes, including the mobile feed crop guide.
 - The overlay is a DOM-only layer and never appears in the exported PNG.
+
+### CTR check — search-results preview
+
+- Opens a realistic YouTube search-results page with your thumbnail placed in the first result.
+- Your thumbnail renders at its true **168 × 94 px** search-result size, surrounded by competing results for an honest comparison.
+- **Dark** and **Light** themes, plus **Desktop** and **Mobile** layouts.
+- A live CTR checklist scores the composition on headline size, font weight, title length, text contrast, background visual, canvas clipping, safe-area margins, and overall clutter.
+- The preview is a modal only — it never affects the artboard or the exported file.
+
+### Templates
+
+- Save the current composition as a reusable layout template.
+- Template library with thumbnails, naming, and apply/delete actions.
+- Text style presets and layout templates are stored separately from projects, so they survive **New project**.
+- Both libraries persist in IndexedDB with a localStorage fallback.
 
 ### Projects and autosave
 
@@ -156,7 +176,7 @@ The optimized build is written to `dist/`.
 2. **Add a headline.** Click **Text**, type your title, then adjust the font, size, weight, color, and shadow.
 3. **Add supporting elements.** Upload additional images as stickers or accents, or open the **sticker library** for ready-made arrows, labels, emoji, and bursts. Use **Set as background** to promote any image to a full-canvas layer.
 4. **Arrange the composition.** Drag layers on the canvas, resize with the handles, and use the alignment buttons or arrow keys for precision. Select several layers to align, distribute, or group them.
-5. **Check the preview.** Toggle **Preview** to see the title, avatar, and duration overlay, then switch between Desktop and Mobile 1:1.
+5. **Check the preview.** Toggle **Preview** to see the title, avatar, and duration overlay, then switch between Desktop and Mobile 1:1. Open **CTR check** to view the thumbnail at true search-result size, try dark/light and desktop/mobile layouts, and review the checklist.
 6. **Export.** Click **Export**, choose PNG, JPG, or WebP, set the size and quality, then download — or copy the PNG to your clipboard. Use **Save project** if you want a portable `.json` backup.
 
 ## Keyboard shortcuts
@@ -187,17 +207,24 @@ frame-thumbnail-studio/
 ├── src/
 │   ├── components/
 │   │   ├── CanvasStage.jsx    # Canvas rendering, drag, resize, rotate, marquee, snapping, preview
+│   │   ├── ColorPickerTool.jsx # Color panel with eyedropper overlay and magnifier
 │   │   ├── CropDialog.jsx     # Draggable crop frame, aspect ratios, 90° rotation
 │   │   ├── ExportDialog.jsx   # Format, size, quality, scope, and clipboard export
+│   │   ├── FontLoader.jsx     # Google Fonts browser, search, loading, and persistence
 │   │   ├── Inspector.jsx      # Text, image, multi-selection, and canvas property panels
 │   │   ├── LayersPanel.jsx    # Layer list, multi-select, lock, rename, ordering
+│   │   ├── SearchResultsPreview.jsx # CTR check: mock search page and checklist
 │   │   ├── StickerLibrary.jsx # Built-in SVG sticker browser
+│   │   ├── TemplateLibrary.jsx # Saved layout templates and text style presets
+│   │   ├── TemplateNameDialog.jsx # Naming dialog for saved templates and styles
+│   │   ├── TextStyleDialog.jsx # Save/rename text style presets
 │   │   ├── TopBar.jsx         # Brand, projects, preview, history, export
 │   │   └── ui.jsx             # Reusable controls: sliders, color fields, switches
 │   ├── lib/
 │   │   ├── editor.js          # Layer model, stickers, crop math, fonts, presets, CSS helpers
 │   │   ├── exportThumbnail.js # Canvas 2D renderer, formats, selection export, clipboard
-│   │   ├── storage.js         # IndexedDB autosave and .json project files
+│   │   ├── eyedropper.jsx     # Eyedropper provider and pixel-sampling context
+│   │   ├── storage.js         # IndexedDB autosave, projects, styles, and templates
 │   │   └── useHistory.js      # Grouped undo/redo store
 │   ├── App.jsx                # Application state and keyboard shortcuts
 │   ├── main.jsx               # React entry point

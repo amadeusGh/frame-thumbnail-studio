@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clipboard, Download, Image as ImageIcon, Layers, X } from 'lucide-react';
 import { Segmented } from './ui';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 const FORMATS = [
   { value: 'png', label: 'PNG', hint: 'Lossless, transparency' },
@@ -20,6 +21,8 @@ export default function ExportDialog({
   const [scale, setScale] = useState(1);
   const [quality, setQuality] = useState(92);
   const [scope, setScope] = useState('canvas');
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -41,7 +44,7 @@ export default function ExportDialog({
 
   return (
     <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="export-dialog" role="dialog" aria-modal="true" aria-label="Export image">
+      <section className="export-dialog" role="dialog" aria-modal="true" aria-label="Export image" ref={dialogRef}>
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Export</span>

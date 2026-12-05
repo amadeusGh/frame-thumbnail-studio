@@ -1,16 +1,24 @@
 import {
   CANVAS_H,
   CANVAS_W,
+  hexToCss,
   imageFilterCss,
   imagePlacement,
   selectionBounds,
   withAlpha,
 } from './editor';
 
+const IMAGE_CACHE_LIMIT = 48;
 const imageCache = new Map();
 
 export function loadImage(src) {
-  if (imageCache.has(src)) return imageCache.get(src);
+  if (imageCache.has(src)) {
+    const cached = imageCache.get(src);
+    // Refresh insertion order so the cache behaves like an LRU list.
+    imageCache.delete(src);
+    imageCache.set(src, cached);
+    return cached;
+  }
   const promise = new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -21,6 +29,10 @@ export function loadImage(src) {
     img.src = src;
   });
   imageCache.set(src, promise);
+  while (imageCache.size > IMAGE_CACHE_LIMIT) {
+    const oldest = imageCache.keys().next().value;
+    imageCache.delete(oldest);
+  }
   return promise;
 }
 
@@ -69,25 +81,31 @@ function roundRectPath(ctx, x, y, w, h, radius) {
 
 function drawBackground(ctx, bg) {
   if (!bg || bg.type === 'solid') {
-    ctx.fillStyle = bg?.color || '#0b0c10';
+    ctx.fillStyle = hexToCss(bg?.color || '#0b0c10');
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     return;
   }
-  const rad = ((bg.angle - 90) * Math.PI) / 180;
+  const angle = Number.isFinite(Number(bg.angle)) ? Number(bg.angle) : 145;
+  const rad = ((angle - 90) * Math.PI) / 180;
   const dx = Math.sin(rad);
   const dy = -Math.cos(rad);
   const length = Math.abs(CANVAS_W * dx) + Math.abs(CANVAS_H * dy);
   const cx = CANVAS_W / 2;
   const cy = CANVAS_H / 2;
-  const gradient = ctx.createLinearGradient(
-    cx - (dx * length) / 2,
-    cy - (dy * length) / 2,
-    cx + (dx * length) / 2,
-    cy + (dy * length) / 2
-  );
-  gradient.addColorStop(0, bg.from);
-  gradient.addColorStop(1, bg.to);
-  ctx.fillStyle = gradient;
+  try {
+    const gradient = ctx.createLinearGradient(
+      cx - (dx * length) / 2,
+      cy - (dy * length) / 2,
+      cx + (dx * length) / 2,
+      cy + (dy * length) / 2
+    );
+    gradient.addColorStop(0, hexToCss(bg.from));
+    gradient.addColorStop(1, hexToCss(bg.to));
+    ctx.fillStyle = gradient;
+  } catch {
+    // A malformed project must never block export.
+    ctx.fillStyle = hexToCss(bg.from);
+  }
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 }
 
@@ -288,11 +306,19 @@ function canvasBlob(canvas, type, quality) {
 export async function renderThumbnail(doc, options = {}) {
   const format = FORMAT_TYPES[options.format] ? options.format : 'png';
   const type = FORMAT_TYPES[format];
-  const scale = options.scale === 2 ? 2 : 1;
+  const requestedScale = Number(options.scale);
+  const scale = Number.isFinite(requestedScale)
+    ? Math.min(4, Math.max(0.05, requestedScale))
+    : 1;
   const selectedIds = new Set(options.selectedIds || []);
-  const selectedOnly = Boolean(options.selectedOnly && selectedIds.size);
+  const wantsSelection = Boolean(options.selectedOnly);
+  const visibleSelected = doc.layers.filter((layer) => selectedIds.has(layer.id) && !layer.hidden);
+  if (wantsSelection && !visibleSelected.length) {
+    throw new Error('Nothing visible is selected');
+  }
+  const selectedOnly = Boolean(wantsSelection && selectedIds.size);
   const layers = selectedOnly
-    ? doc.layers.filter((layer) => selectedIds.has(layer.id) && !layer.hidden)
+    ? visibleSelected
     : doc.layers.filter((layer) => !layer.hidden);
   const bounds = selectedOnly ? selectionBounds(layers) : null;
   const area = bounds

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, ExternalLink, Download, Check } from 'lucide-react';
+import { FONTS } from '../lib/editor';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 const STORAGE_KEY = 'frame.googleFonts.v1';
 
@@ -67,22 +69,73 @@ function persistFont(name) {
   }
 }
 
-const injected = new Set();
+const readyLinks = new WeakSet();
+
+function fontCssUrl(name) {
+  const family = name.replace(/\s+/g, '+');
+  return `https://fonts.googleapis.com/css2?family=${family}:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,700&display=swap`;
+}
 
 export function injectFontLink(name) {
-  if (typeof document === 'undefined' || !name || injected.has(name)) return;
-  injected.add(name);
-  const family = name.replace(/\s+/g, '+');
+  if (typeof document === 'undefined' || !name) return null;
+  const existing = Array.from(document.head.querySelectorAll('link[data-google-font]')).find(
+    (link) => link.dataset.googleFont === name
+  );
+  if (existing) return existing;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?family=${family}:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,700&display=swap`;
+  link.href = fontCssUrl(name);
   link.dataset.googleFont = name;
+  link.addEventListener('load', () => readyLinks.add(link), { once: true });
+  link.addEventListener('error', () => readyLinks.add(link), { once: true });
   document.head.appendChild(link);
+  return link;
+}
+
+function waitForStylesheet(link) {
+  if (!link || readyLinks.has(link)) return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      readyLinks.add(link);
+      resolve();
+    };
+    link.addEventListener('load', finish, { once: true });
+    link.addEventListener('error', finish, { once: true });
+    setTimeout(finish, 3000);
+  });
+}
+
+/**
+ * Canvas metrics are the reliable way to tell a real font from the fallback:
+ * document.fonts.check() returns true even for made-up families in Chrome.
+ */
+function isFontUsable(name) {
+  if (typeof document === 'undefined') return true;
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) return true;
+  const probe = 'Hamburgefontsiv 123';
+  const width = (family) => {
+    context.font = `64px ${family}`;
+    return context.measureText(probe).width;
+  };
+  const mono = width('monospace');
+  const serif = width('serif');
+  return (
+    Math.abs(width(`"${name}", monospace`) - mono) > 0.5 ||
+    Math.abs(width(`"${name}", serif`) - serif) > 0.5
+  );
 }
 
 export async function loadFont(name) {
-  injectFontLink(name);
-  if (typeof document === 'undefined' || !document.fonts) return;
+  if (typeof document === 'undefined') return true;
+  const link = injectFontLink(name);
+  if (!document.fonts) return true;
+
+  await waitForStylesheet(link);
   try {
     await Promise.race([
       Promise.all([
@@ -93,7 +146,26 @@ export async function loadFont(name) {
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
   } catch {
-    /* ignore — browser will fall back */
+    return false;
+  }
+  return isFontUsable(name);
+}
+
+/** Loads every non-built-in Google Font referenced by a project. */
+export function ensureFontsForDoc(doc) {
+  if (!doc || !Array.isArray(doc.layers)) return;
+  const builtIn = new Set(FONTS.map((font) => font.name));
+  const families = new Set(
+    doc.layers
+      .filter((layer) => layer.type === 'text' && typeof layer.fontFamily === 'string')
+      .map((layer) => layer.fontFamily.trim())
+      .filter(Boolean)
+  );
+  for (const name of families) {
+    if (builtIn.has(name)) continue;
+    loadFont(name).then((ok) => {
+      if (ok) persistFont(name);
+    });
   }
 }
 
@@ -113,6 +185,8 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
   const [custom, setCustom] = useState('');
   const [loadingName, setLoadingName] = useState(null);
   const [error, setError] = useState(initialError || null);
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef, isOpen);
 
   useEffect(() => {
     restoreLoadedFonts();
@@ -141,9 +215,12 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
   const list = useMemo(() => {
     const base = category === 'all' ? GOOGLE_FONTS : CATEGORY_SETS[category] || [];
     const q = query.trim().toLowerCase();
-    const filtered = q ? base.filter((name) => name.toLowerCase().includes(q)) : base;
-    const merged = [...GOOGLE_FONTS.filter((n) => loaded.has(n) && !filtered.includes(n)), ...filtered];
-    return [...new Set(merged)];
+    const matches = (name) => (!q || name.toLowerCase().includes(q));
+    const filtered = base.filter(matches);
+    const loadedExtra = getLoadedFonts().filter(
+      (name) => !base.includes(name) && matches(name)
+    );
+    return [...new Set([...loadedExtra, ...filtered])];
   }, [category, query, loaded]);
 
   const pick = async (name) => {
@@ -151,10 +228,14 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
     if (!trimmed) return;
     setError(null);
     setLoadingName(trimmed);
-    await loadFont(trimmed);
+    const ok = await loadFont(trimmed);
+    setLoadingName(null);
+    if (!ok) {
+      setError(`Could not load “${trimmed}”. Check the spelling and your connection.`);
+      return;
+    }
     persistFont(trimmed);
     onSelectFont({ name: trimmed, label: trimmed });
-    setLoadingName(null);
     onClose();
   };
 
@@ -162,7 +243,7 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
 
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="font-loader-dialog" role="dialog" aria-modal="true" aria-label="Google Fonts">
+      <section className="font-loader-dialog" role="dialog" aria-modal="true" aria-label="Google Fonts" ref={dialogRef}>
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Fonts</span>

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Save, Download, Upload, Trash2, X } from 'lucide-react';
-import { loadTextStyles, saveTextStyles } from '../lib/storage';
+import { useEffect, useRef, useState } from 'react';
+import { Save, Download, Upload, Trash2, X, Pencil, Check, Plus } from 'lucide-react';
+import { normalizeTextStyle, pickTextStyle } from '../lib/editor';
+import { saveTextStyles } from '../lib/storage';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 export default function TextStyleDialog({
   currentStyle,
@@ -11,10 +13,17 @@ export default function TextStyleDialog({
   setStyles,
   editingStyleId = null,
 }) {
-  const isEditing = Boolean(editingStyleId);
-  const existingStyle = isEditing ? styles.find(s => s.id === editingStyleId) : null;
+  const [editingId, setEditingId] = useState(editingStyleId);
+  const existingStyle = editingId ? styles.find((style) => style.id === editingId) : null;
   const [name, setName] = useState(existingStyle?.name || '');
   const [importJson, setImportJson] = useState('');
+  const [error, setError] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const dialogRef = useRef(null);
+  const deleteTimerRef = useRef(null);
+  useFocusTrap(dialogRef);
+
+  const isEditing = Boolean(editingId);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -24,21 +33,47 @@ export default function TextStyleDialog({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  useEffect(() => () => clearTimeout(deleteTimerRef.current), []);
+
+  const persist = async (nextStyles) => {
+    setStyles(nextStyles);
+    const ok = await saveTextStyles(nextStyles);
+    if (!ok) {
+      setStyles(styles);
+      throw new Error('Could not save this style in the browser');
+    }
+  };
+
   const handleSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    const styleId = isEditing ? editingStyleId : crypto.randomUUID();
-    const style = { ...(existingStyle || currentStyle), id: styleId, name: trimmed };
-    const nextStyles = isEditing
-      ? styles.map((s) => (s.id === styleId ? style : s))
-      : [...styles, style];
-    setStyles(nextStyles);
-    await saveTextStyles(nextStyles);
-    onSave(style);
-    onClose();
+    if (!trimmed) {
+      setError('Enter a style name');
+      return;
+    }
+    const style = normalizeTextStyle({
+      ...pickTextStyle(existingStyle || currentStyle || {}),
+      id: editingId || crypto.randomUUID(),
+      name: trimmed,
+    });
+    if (!style) {
+      setError('Enter a style name');
+      return;
+    }
+    setError(null);
+    try {
+      const nextStyles = isEditing
+        ? styles.map((item) => (item.id === editingId ? style : item))
+        : [...styles, style];
+      await persist(nextStyles);
+      onSave?.(style);
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not save this style');
+    }
   };
 
   const handleExport = (style) => {
+    if (!style) return;
     const blob = new Blob([JSON.stringify(style, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -53,29 +88,50 @@ export default function TextStyleDialog({
   const handleImport = async () => {
     try {
       const parsed = JSON.parse(importJson);
-      if (!parsed.name) throw new Error('Invalid style');
-      const style = { ...parsed, id: parsed.id || crypto.randomUUID() };
-      const nextStyles = [...styles, style];
-      setStyles(nextStyles);
-      await saveTextStyles(nextStyles);
+      const style = normalizeTextStyle({ ...parsed, id: crypto.randomUUID() });
+      if (!style) throw new Error('Invalid style');
+      await persist([...styles, style]);
       setImportJson('');
-      onApply(style);
+      setError(null);
+      onApply?.(style);
     } catch {
-      alert('Invalid JSON');
+      setError('Invalid style JSON — check the name, colors and numeric values');
     }
   };
 
+  const startEdit = (style) => {
+    setEditingId(style.id);
+    setName(style.name);
+    setError(null);
+  };
+
+  const startNew = () => {
+    setEditingId(null);
+    setName('');
+    setError(null);
+  };
+
   const handleDelete = async (id) => {
-    if (!confirm('Delete this style?')) return;
-    const nextStyles = styles.filter((s) => s.id !== id);
-    setStyles(nextStyles);
-    await saveTextStyles(nextStyles);
-    if (currentStyle?.id === id) onClose();
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = setTimeout(() => setConfirmDeleteId(null), 3000);
+      return;
+    }
+    clearTimeout(deleteTimerRef.current);
+    setConfirmDeleteId(null);
+    const nextStyles = styles.filter((style) => style.id !== id);
+    try {
+      await persist(nextStyles);
+      if (editingId === id) startNew();
+    } catch (deleteError) {
+      setError(deleteError.message || 'Could not delete this style');
+    }
   };
 
   return (
     <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="style-dialog" role="dialog" aria-modal="true" aria-label="Text style">
+      <section className="style-dialog" role="dialog" aria-modal="true" aria-label="Text style" ref={dialogRef}>
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Text Style</span>
@@ -99,16 +155,23 @@ export default function TextStyleDialog({
             />
           </label>
 
+          {error ? <div className="dialog-error" role="alert">{error}</div> : null}
+
           <div className="style-actions">
             <button type="button" className="btn btn-primary" onClick={handleSave}>
               <Save size={14} /> {isEditing ? 'Update' : 'Save'}
             </button>
 
-            {isEditing && (
-              <button type="button" className="btn btn-secondary" onClick={() => handleExport(existingStyle)}>
-                <Download size={14} /> Export JSON
-              </button>
-            )}
+            {isEditing ? (
+              <>
+                <button type="button" className="btn btn-secondary" onClick={startNew}>
+                  <Plus size={14} /> New
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => handleExport(existingStyle)}>
+                  <Download size={14} /> Export JSON
+                </button>
+              </>
+            ) : null}
 
             <div className="import-block">
               <label className="control-label">Import style JSON</label>
@@ -131,24 +194,37 @@ export default function TextStyleDialog({
                 <span className="control-label">Saved styles</span>
                 <div className="style-chips">
                   {styles.map((style) => (
-                    <button
+                    <div
                       key={style.id}
-                      type="button"
-                      className={`style-chip ${isEditing && editingStyleId === style.id ? 'active' : ''}`}
-                      onClick={() => onApply(style)}
+                      className={`style-chip ${editingId === style.id ? 'active' : ''}`}
                     >
-                      <span className="chip-name">{style.name}</span>
-                      {isEditing && editingStyleId === style.id && (
-                        <button
-                          type="button"
-                          className="chip-delete"
-                          onClick={(event) => { event.stopPropagation(); handleDelete(style.id); }}
-                          aria-label="Delete style"
-                        >
-                          <Trash2 size={10} />
-                        </button>
-                      )}
-                    </button>
+                      <button
+                        type="button"
+                        className="chip-apply"
+                        title={`Apply ${style.name}`}
+                        onClick={() => onApply?.(style)}
+                      >
+                        {style.name}
+                      </button>
+                      <button
+                        type="button"
+                        className="chip-edit"
+                        title="Edit style"
+                        aria-label={`Edit ${style.name}`}
+                        onClick={() => startEdit(style)}
+                      >
+                        <Pencil size={10} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`chip-delete ${confirmDeleteId === style.id ? 'is-confirm' : ''}`}
+                        title={confirmDeleteId === style.id ? 'Click again to delete' : 'Delete style'}
+                        aria-label={confirmDeleteId === style.id ? 'Confirm delete style' : `Delete ${style.name}`}
+                        onClick={() => handleDelete(style.id)}
+                      >
+                        {confirmDeleteId === style.id ? <Check size={10} /> : <Trash2 size={10} />}
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>

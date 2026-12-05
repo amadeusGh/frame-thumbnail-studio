@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2, X, Save, LayoutTemplate } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Plus, Trash2, X, LayoutTemplate, Check } from 'lucide-react';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 export default function TemplateLibrary({
   templates,
@@ -8,7 +9,10 @@ export default function TemplateLibrary({
   onDelete,
   onClose,
 }) {
-  const [hoveredId, setHoveredId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const dialogRef = useRef(null);
+  const timerRef = useRef(null);
+  useFocusTrap(dialogRef);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -18,9 +22,29 @@ export default function TemplateLibrary({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const requestDelete = (id) => {
+    if (confirmDeleteId === id) {
+      clearTimeout(timerRef.current);
+      setConfirmDeleteId(null);
+      onDelete(id);
+      return;
+    }
+    setConfirmDeleteId(id);
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setConfirmDeleteId(null), 3000);
+  };
+
   return (
     <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="template-dialog" role="dialog" aria-modal="true" aria-label="Layout templates">
+      <section
+        className="template-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Layout templates"
+        ref={dialogRef}
+      >
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Templates</span>
@@ -40,12 +64,7 @@ export default function TemplateLibrary({
             </div>
           ) : (
             templates.map((template) => (
-              <article
-                key={template.id}
-                className="template-card"
-                onMouseEnter={() => setHoveredId(template.id)}
-                onMouseLeave={() => setHoveredId(null)}
-              >
+              <article key={template.id} className="template-card">
                 <div className="template-preview">
                   {template.thumb ? (
                     <img src={template.thumb} alt="" draggable={false} />
@@ -54,7 +73,9 @@ export default function TemplateLibrary({
                       <LayoutTemplate size={24} />
                     </div>
                   )}
-                  <span className="template-layer-count">{template.layers.length} layers</span>
+                  <span className="template-layer-count">
+                    {template.layers?.length || 0} layers
+                  </span>
                 </div>
                 <div className="template-info">
                   <h3>{template.name}</h3>
@@ -67,16 +88,18 @@ export default function TemplateLibrary({
                     >
                       <Plus size={13} />
                     </button>
-                    {hoveredId === template.id && (
-                      <button
-                        type="button"
-                        className="icon-btn template-delete"
-                        title="Delete template"
-                        onClick={(event) => { event.stopPropagation(); onDelete(template.id); }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className={`icon-btn template-delete ${confirmDeleteId === template.id ? 'is-confirm' : ''}`}
+                      title={confirmDeleteId === template.id ? 'Click again to delete' : 'Delete template'}
+                      aria-label={confirmDeleteId === template.id ? 'Confirm delete template' : 'Delete template'}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        requestDelete(template.id);
+                      }}
+                    >
+                      {confirmDeleteId === template.id ? <Check size={13} /> : <Trash2 size={13} />}
+                    </button>
                   </div>
                 </div>
               </article>

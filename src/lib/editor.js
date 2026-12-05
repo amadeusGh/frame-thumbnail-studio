@@ -275,13 +275,37 @@ export function withAlpha(hex, alpha = 1) {
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
 }
 
+/**
+ * Normalizes a HEX color to the 6-digit form expected by native color inputs
+ * and canvas APIs. Invalid values fall back to black.
+ */
 export function hexToCss(hex) {
-  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(hex || '')) ? hex : '#000000';
+  let value = String(hex || '').trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(value)) {
+    value = value
+      .split('')
+      .map((char) => char + char)
+      .join('');
+  }
+  return /^[0-9a-f]{6}$/i.test(value) ? `#${value.toLowerCase()}` : '#000000';
+}
+
+export function normalizeBackground(input) {
+  const bg = {
+    ...DEFAULT_BACKGROUND,
+    ...(input && typeof input === 'object' ? input : {}),
+  };
+  bg.type = bg.type === 'solid' ? 'solid' : 'gradient';
+  bg.color = hexToCss(bg.color);
+  bg.from = hexToCss(bg.from);
+  bg.to = hexToCss(bg.to);
+  bg.angle = clamp(Number.isFinite(Number(bg.angle)) ? Number(bg.angle) : DEFAULT_BACKGROUND.angle, 0, 360);
+  return bg;
 }
 
 export function backgroundCss(bg) {
-  if (!bg || bg.type === 'solid') return bg?.color || '#0b0c10';
-  return `linear-gradient(${bg.angle}deg, ${bg.from}, ${bg.to})`;
+  if (!bg || bg.type === 'solid') return hexToCss(bg?.color || DEFAULT_BACKGROUND.color);
+  return `linear-gradient(${clamp(Number(bg.angle) || 0, 0, 360)}deg, ${hexToCss(bg.from)}, ${hexToCss(bg.to)})`;
 }
 
 export function imageFilterCss(layer) {
@@ -452,10 +476,73 @@ export function createTextStyle(overrides = {}) {
   };
 }
 
+/** Returns only the formatting keys that belong to a text style. */
+export function pickTextStyle(source = {}) {
+  const style = {};
+  for (const key of Object.keys(DEFAULT_TEXT_STYLE)) {
+    if (source && source[key] !== undefined) style[key] = source[key];
+  }
+  return style;
+}
+
+function styleString(value, fallback, maxLength = 80) {
+  return typeof value === 'string' && value.trim()
+    ? value.trim().slice(0, maxLength)
+    : fallback;
+}
+
+function styleNumber(value, fallback, min, max) {
+  const number = Number(value);
+  return Number.isFinite(number) ? clamp(number, min, max) : fallback;
+}
+
+function styleBoolean(value, fallback = false) {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+/** Validates and sanitizes a text style coming from storage or an import. */
+export function normalizeTextStyle(input) {
+  if (!input || typeof input !== 'object') return null;
+  const name = styleString(input.name, '', 50);
+  if (!name) return null;
+
+  const style = pickTextStyle(input);
+  const base = DEFAULT_TEXT_STYLE;
+  const align = ['left', 'center', 'right'].includes(style.align) ? style.align : base.align;
+  const fontWeight = Math.round(styleNumber(style.fontWeight, base.fontWeight, 100, 900) / 100) * 100;
+
+  return {
+    id: styleString(input.id, uid(), 120),
+    name,
+    fontFamily: styleString(style.fontFamily, base.fontFamily, 80),
+    fontSize: Math.round(styleNumber(style.fontSize, base.fontSize, 8, 400)),
+    fontWeight: clamp(fontWeight, 100, 900),
+    italic: styleBoolean(style.italic, base.italic),
+    align,
+    color: hexToCss(style.color || base.color),
+    lineHeight: styleNumber(style.lineHeight, base.lineHeight, 0.5, 3),
+    letterSpacing: styleNumber(style.letterSpacing, base.letterSpacing, -50, 100),
+    uppercase: styleBoolean(style.uppercase, base.uppercase),
+    bgEnabled: styleBoolean(style.bgEnabled, base.bgEnabled),
+    bgColor: hexToCss(style.bgColor || base.bgColor),
+    bgOpacity: styleNumber(style.bgOpacity, base.bgOpacity, 0, 1),
+    bgPadding: styleNumber(style.bgPadding, base.bgPadding, 0, 200),
+    bgRadius: styleNumber(style.bgRadius, base.bgRadius, 0, 200),
+    strokeEnabled: styleBoolean(style.strokeEnabled, base.strokeEnabled),
+    strokeColor: hexToCss(style.strokeColor || base.strokeColor),
+    strokeWidth: styleNumber(style.strokeWidth, base.strokeWidth, 0, 40),
+    shadowEnabled: styleBoolean(style.shadowEnabled, base.shadowEnabled),
+    shadowColor: hexToCss(style.shadowColor || base.shadowColor),
+    shadowOpacity: styleNumber(style.shadowOpacity, base.shadowOpacity, 0, 1),
+    shadowBlur: styleNumber(style.shadowBlur, base.shadowBlur, 0, 120),
+    shadowX: styleNumber(style.shadowX, base.shadowX, -120, 120),
+    shadowY: styleNumber(style.shadowY, base.shadowY, -120, 120),
+  };
+}
+
 export function applyTextStyle(layer, style) {
   if (!layer || !style || layer.type !== 'text') return layer;
-  const { id, name, ...props } = style;
-  return { ...layer, ...props };
+  return { ...layer, ...pickTextStyle(style) };
 }
 
 // Layout Template model
@@ -473,7 +560,12 @@ export function createLayoutTemplate(overrides = {}) {
 // Generate thumbnail for a template (160x90)
 export async function generateTemplateThumb(doc) {
   const { renderThumbnail } = await import('./exportThumbnail.js');
-  const blob = await renderThumbnail(doc, { format: 'png', scale: 0.125 }); // 160x90 from 1280x720
+  let blob;
+  try {
+    blob = await renderThumbnail(doc, { format: 'webp', scale: 0.125, quality: 0.82 });
+  } catch {
+    blob = await renderThumbnail(doc, { format: 'png', scale: 0.125 });
+  }
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);

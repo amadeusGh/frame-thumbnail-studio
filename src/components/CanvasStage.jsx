@@ -441,6 +441,9 @@ export default function CanvasStage({
     if (layer.type === 'text') {
       const justify =
         layer.align === 'left' ? 'flex-start' : layer.align === 'right' ? 'flex-end' : 'center';
+      const textPadding = layer.bgEnabled
+        ? Math.max(0, Math.min(layer.bgPadding, layer.w / 2 - 1, layer.h / 2 - 1))
+        : 0;
       return (
         <div
           key={layer.id}
@@ -464,7 +467,7 @@ export default function CanvasStage({
               textAlign: layer.align,
               textTransform: layer.uppercase ? 'uppercase' : 'none',
               background: layer.bgEnabled ? withAlpha(layer.bgColor, layer.bgOpacity) : 'transparent',
-              padding: layer.bgEnabled ? `${layer.bgPadding}px` : 0,
+              padding: layer.bgEnabled ? `${textPadding}px` : 0,
               borderRadius: layer.bgEnabled ? `${layer.bgRadius}px` : 0,
               WebkitTextStroke: layer.strokeEnabled
                 ? `${layer.strokeWidth}px ${layer.strokeColor}`

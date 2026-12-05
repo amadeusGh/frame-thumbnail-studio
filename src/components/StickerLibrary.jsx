@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Check, X } from 'lucide-react';
 import { STICKER_LIBRARY, svgDataUrl } from '../lib/editor';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 const CATEGORIES = ['All', 'Shapes', 'Labels', 'Emoji', 'Accents'];
 
 export default function StickerLibrary({ onAdd, onClose }) {
   const [category, setCategory] = useState('All');
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef);
   const stickers = STICKER_LIBRARY.filter(
     (sticker) => category === 'All' || sticker.category === category
   );
@@ -20,7 +23,7 @@ export default function StickerLibrary({ onAdd, onClose }) {
 
   return (
     <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="sticker-dialog" role="dialog" aria-modal="true" aria-label="Sticker library">
+      <section className="sticker-dialog" role="dialog" aria-modal="true" aria-label="Sticker library" ref={dialogRef}>
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Library</span>

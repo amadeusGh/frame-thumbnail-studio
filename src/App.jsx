@@ -10,24 +10,24 @@ import TemplateLibrary from './components/TemplateLibrary';
 import TemplateNameDialog from './components/TemplateNameDialog';
 import SearchResultsPreview from './components/SearchResultsPreview';
 import TextStyleDialog from './components/TextStyleDialog';
+import ConfirmDialog from './components/ConfirmDialog';
 import { useHistory } from './lib/useHistory';
 import {
   CANVAS_H,
   CANVAS_W,
-  DEFAULT_CROP,
-  DEFAULT_TEXT_STYLE,
   createImageLayer,
   createTextLayer,
   generateTemplateThumb,
   initialDoc,
   layerBounds,
+  pickTextStyle,
   selectionBounds,
   svgDataUrl,
   uid,
 } from './lib/editor';
-import { copyThumbnail, downloadThumbnail, rotateImageData } from './lib/exportThumbnail';
+import { copyThumbnail, downloadThumbnail } from './lib/exportThumbnail';
 import { useEyedropper } from './lib/eyedropper';
-import { restoreLoadedFonts } from './components/FontLoader';
+import { ensureFontsForDoc, restoreLoadedFonts } from './components/FontLoader';
 import ColorPickerTool from './components/ColorPickerTool';
 import {
   downloadProject,
@@ -96,6 +96,7 @@ export default function App() {
   const [layoutTemplates, setLayoutTemplates] = useState([]);
   const [templateNameDialog, setTemplateNameDialog] = useState(null);
   const [searchPreviewOpen, setSearchPreviewOpen] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState(null);
 
   const toastTimer = useRef(null);
   const saveTimer = useRef(null);
@@ -113,6 +114,26 @@ export default function App() {
   const selectedLayer = selectedLayers.length === 1 ? selectedLayers[0] : null;
   const cropLayer =
     doc.layers.find((layer) => layer.id === cropLayerId && layer.type === 'image') || null;
+
+  // Keep selection valid after undo/redo or a project import removes layers.
+  useEffect(() => {
+    const existing = new Set(doc.layers.map((layer) => layer.id));
+    setSelectedIds((ids) => {
+      const next = ids.filter((id) => existing.has(id));
+      return next.length === ids.length ? ids : next;
+    });
+  }, [doc.layers]);
+
+  useEffect(() => {
+    setSelectedId((current) => {
+      if (current && doc.layers.some((layer) => layer.id === current)) return current;
+      return selectedIds[selectedIds.length - 1] || null;
+    });
+  }, [doc.layers, selectedIds]);
+
+  const visibleSelectedIds = selectedIds.filter((id) =>
+    doc.layers.some((layer) => layer.id === id && !layer.hidden)
+  );
 
   const clearSelection = useCallback(() => {
     setSelectedIds([]);
@@ -186,6 +207,7 @@ export default function App() {
       if (cancelled) return;
       if (stored?.doc && docRef.current.layers.length === 0) {
         replace(stored.doc);
+        ensureFontsForDoc(stored.doc);
         clearSelection();
         notify('Restored your last project');
       } else if (docRef.current.layers.length > 0) {
@@ -244,22 +266,45 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  const applyTemplate = useCallback((template) => {
+  const commitTemplate = useCallback((template) => {
+    const groupMap = new Map();
     const nextDoc = {
       background: { ...template.background },
-      layers: template.layers.map((layer) => ({
-        ...layer,
-        id: uid(),
-        groupId: null,
-        customName: layer.customName || '',
-      })),
+      layers: (template.layers || []).map((layer) => {
+        let groupId = null;
+        if (layer.groupId) {
+          if (!groupMap.has(layer.groupId)) groupMap.set(layer.groupId, uid());
+          groupId = groupMap.get(layer.groupId);
+        }
+        return {
+          ...layer,
+          id: uid(),
+          groupId,
+          customName: layer.customName || '',
+        };
+      }),
     };
-    replace(nextDoc);
+    // reset() keeps the previous composition in the undo stack.
+    reset(nextDoc);
+    ensureFontsForDoc(nextDoc);
     clearSelection();
     setCropLayerId(null);
-    notify(`Template "${template.name}" applied`);
+    notify(`Template "${template.name}" applied — undo to restore the previous work`);
     setTemplateLibraryOpen(false);
-  }, [clearSelection, notify, replace]);
+  }, [clearSelection, notify, reset]);
+
+  const applyTemplate = useCallback((template) => {
+    if (docRef.current.layers.length) {
+      setConfirmDialog({
+        title: `Apply “${template.name}”?`,
+        message: 'This replaces the current composition. You can undo afterwards, but saving a project file is safer.',
+        confirmLabel: 'Apply template',
+        onConfirm: () => commitTemplate(template),
+      });
+      return;
+    }
+    commitTemplate(template);
+  }, [commitTemplate]);
 
   const saveAsTemplate = useCallback(() => {
     if (!docRef.current.layers.length) {
@@ -271,79 +316,93 @@ export default function App() {
 
   const handleTemplateNameSave = useCallback(async (name) => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
+    try {
+      const thumb = await generateTemplateThumb(docRef.current);
 
-    // Generate thumbnail
-    const thumb = await generateTemplateThumb(docRef.current);
+      const template = {
+        id: uid(),
+        name: trimmed,
+        thumb,
+        layers: docRef.current.layers.map((layer) => ({
+          type: layer.type,
+          x: layer.x,
+          y: layer.y,
+          w: layer.w,
+          h: layer.h,
+          rotation: layer.rotation,
+          opacity: layer.opacity,
+          hidden: layer.hidden,
+          locked: layer.locked,
+          groupId: layer.groupId,
+          fit: layer.fit,
+          radius: layer.radius,
+          crop: layer.crop,
+          name: layer.name,
+          customName: layer.customName,
+          // Text-specific
+          text: layer.text,
+          fontFamily: layer.fontFamily,
+          fontSize: layer.fontSize,
+          fontWeight: layer.fontWeight,
+          italic: layer.italic,
+          align: layer.align,
+          color: layer.color,
+          lineHeight: layer.lineHeight,
+          letterSpacing: layer.letterSpacing,
+          uppercase: layer.uppercase,
+          bgEnabled: layer.bgEnabled,
+          bgColor: layer.bgColor,
+          bgOpacity: layer.bgOpacity,
+          bgPadding: layer.bgPadding,
+          bgRadius: layer.bgRadius,
+          strokeEnabled: layer.strokeEnabled,
+          strokeColor: layer.strokeColor,
+          strokeWidth: layer.strokeWidth,
+          shadowEnabled: layer.shadowEnabled,
+          shadowColor: layer.shadowColor,
+          shadowOpacity: layer.shadowOpacity,
+          shadowBlur: layer.shadowBlur,
+          shadowX: layer.shadowX,
+          shadowY: layer.shadowY,
+          // Image-specific
+          src: layer.src,
+          naturalW: layer.naturalW,
+          naturalH: layer.naturalH,
+          overlayColor: layer.overlayColor,
+          overlayOpacity: layer.overlayOpacity,
+          flipH: layer.flipH,
+          flipV: layer.flipV,
+          filters: layer.filters,
+        })),
+        background: { ...docRef.current.background },
+      };
 
-    const template = {
-      id: uid(),
-      name: trimmed,
-      thumb,
-      layers: docRef.current.layers.map((layer) => ({
-        type: layer.type,
-        x: layer.x,
-        y: layer.y,
-        w: layer.w,
-        h: layer.h,
-        rotation: layer.rotation,
-        opacity: layer.opacity,
-        hidden: layer.hidden,
-        locked: layer.locked,
-        fit: layer.fit,
-        radius: layer.radius,
-        crop: layer.crop,
-        name: layer.name,
-        customName: layer.customName,
-        // Text-specific
-        text: layer.text,
-        fontFamily: layer.fontFamily,
-        fontSize: layer.fontSize,
-        fontWeight: layer.fontWeight,
-        italic: layer.italic,
-        align: layer.align,
-        color: layer.color,
-        lineHeight: layer.lineHeight,
-        letterSpacing: layer.letterSpacing,
-        uppercase: layer.uppercase,
-        bgEnabled: layer.bgEnabled,
-        bgColor: layer.bgColor,
-        bgOpacity: layer.bgOpacity,
-        bgPadding: layer.bgPadding,
-        bgRadius: layer.bgRadius,
-        strokeEnabled: layer.strokeEnabled,
-        strokeColor: layer.strokeColor,
-        strokeWidth: layer.strokeWidth,
-        shadowEnabled: layer.shadowEnabled,
-        shadowColor: layer.shadowColor,
-        shadowOpacity: layer.shadowOpacity,
-        shadowBlur: layer.shadowBlur,
-        shadowX: layer.shadowX,
-        shadowY: layer.shadowY,
-        // Image-specific
-        src: layer.src,
-        naturalW: layer.naturalW,
-        naturalH: layer.naturalH,
-        overlayColor: layer.overlayColor,
-        overlayOpacity: layer.overlayOpacity,
-        flipH: layer.flipH,
-        flipV: layer.flipV,
-        filters: layer.filters,
-      })),
-      background: { ...docRef.current.background },
-    };
-
-    const nextTemplates = [...layoutTemplates, template];
-    setLayoutTemplates(nextTemplates);
-    await saveLayoutTemplates(nextTemplates);
-    notify(`Template "${name}" saved`);
+      const nextTemplates = [...layoutTemplates, template];
+      setLayoutTemplates(nextTemplates);
+      const ok = await saveLayoutTemplates(nextTemplates);
+      if (!ok) {
+        setLayoutTemplates(layoutTemplates);
+        throw new Error('Storage is full — delete a template or save a project file');
+      }
+      notify(`Template "${trimmed}" saved`);
+      return true;
+    } catch (error) {
+      console.error('Template save failed:', error);
+      notify('Could not save template');
+      throw error;
+    }
   }, [layoutTemplates, notify]);
 
   const deleteTemplate = useCallback(async (id) => {
-    if (!confirm('Delete this template?')) return;
     const nextTemplates = layoutTemplates.filter((t) => t.id !== id);
     setLayoutTemplates(nextTemplates);
-    await saveLayoutTemplates(nextTemplates);
+    const ok = await saveLayoutTemplates(nextTemplates);
+    if (!ok) {
+      setLayoutTemplates(layoutTemplates);
+      notify('Could not delete template');
+      return;
+    }
     notify('Template deleted');
   }, [layoutTemplates, notify]);
 
@@ -383,10 +442,8 @@ export default function App() {
   );
 
   const onTextStyle = useCallback((style) => {
-    const { id, name, ...props } = style;
-    if (selectedLayer) {
-      updateLayer(selectedLayer.id, props);
-    }
+    if (!selectedLayer) return;
+    updateLayer(selectedLayer.id, pickTextStyle(style));
   }, [selectedLayer, updateLayer]);
 
   const selectMany = useCallback(
@@ -739,32 +796,19 @@ export default function App() {
   );
 
   const applyCrop = useCallback(
-    (crop) => {
+    (result) => {
       if (!cropLayerId) return;
-      updateLayer(cropLayerId, { crop });
+      const patch = { crop: result.crop };
+      if (result.src && result.src !== cropLayer?.src) {
+        patch.src = result.src;
+        patch.naturalW = result.naturalW;
+        patch.naturalH = result.naturalH;
+      }
+      updateLayer(cropLayerId, patch);
       setCropLayerId(null);
       notify('Image cropped');
     },
-    [cropLayerId, notify, updateLayer]
-  );
-
-  const rotateCropImage = useCallback(
-    async (direction) => {
-      const layer = docRef.current.layers.find((item) => item.id === cropLayerId);
-      if (!layer) return;
-      try {
-        const result = await rotateImageData(layer.src, direction);
-        updateLayer(layer.id, {
-          src: result.src,
-          naturalW: result.w,
-          naturalH: result.h,
-          crop: { ...DEFAULT_CROP },
-        });
-      } catch {
-        notify('Could not rotate this image');
-      }
-    },
-    [cropLayerId, notify, updateLayer]
+    [cropLayer, cropLayerId, notify, updateLayer]
   );
 
   const openExport = useCallback(() => setExportDialogOpen(true), []);
@@ -800,7 +844,11 @@ export default function App() {
           setExportDialogOpen(false);
         } catch (secondError) {
           console.error('Export retry failed:', secondError);
-          notify('Could not export image');
+          notify(
+            secondError?.message === 'Nothing visible is selected'
+              ? 'Select a visible layer to export'
+              : 'Could not export image'
+          );
         }
       } finally {
         setExporting(false);
@@ -822,7 +870,9 @@ export default function App() {
         notify(
           error?.message === 'Clipboard images are not supported'
             ? 'Clipboard images are not supported in this browser'
-            : 'Could not copy image'
+            : error?.message === 'Nothing visible is selected'
+              ? 'Select a visible layer to copy'
+              : 'Could not copy image'
         );
       } finally {
         setCopying(false);
@@ -852,6 +902,17 @@ export default function App() {
     projectInputRef.current?.click();
   }, []);
 
+  const applyProject = useCallback((next) => {
+    // reset() pushes the current composition onto the undo stack.
+    reset(next);
+    ensureFontsForDoc(next);
+    clearSelection();
+    setCropLayerId(null);
+    setSaveState('saving');
+    saveStoredDoc(next).then((ok) => setSaveState(ok ? 'saved' : 'error'));
+    notify('Project opened — undo to restore the previous work');
+  }, [clearSelection, notify, reset]);
+
   const handleProjectFile = useCallback(
     async (event) => {
       const file = event.target.files?.[0];
@@ -864,17 +925,21 @@ export default function App() {
           notify('Not a frame. project file');
           return;
         }
-        replace(next);
-        clearSelection();
-        setCropLayerId(null);
-        setSaveState('saving');
-        saveStoredDoc(next).then((ok) => setSaveState(ok ? 'saved' : 'error'));
-        notify('Project opened');
+        if (docRef.current.layers.length) {
+          setConfirmDialog({
+            title: 'Open another project?',
+            message: `“${file.name}” replaces the current composition. You can undo afterwards, but saving a project file is safer.`,
+            confirmLabel: 'Open project',
+            onConfirm: () => applyProject(next),
+          });
+          return;
+        }
+        applyProject(next);
       } catch {
         notify('Could not open project');
       }
     },
-    [clearSelection, notify, replace]
+    [applyProject, notify]
   );
 
   const handleSaveProject = useCallback(() => {
@@ -891,8 +956,37 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return;
       }
-      if (cropLayerId || stickerLibraryOpen || exportDialogOpen) return;
+      // Never let global shortcuts reach the document while a dialog or the
+      // eyedropper overlay is open, or while the project is still restoring.
+      if (saveState === 'loading' || eyedropperOpen || document.querySelector('[role="dialog"]')) {
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
+
+      if (!mod && event.key.toLowerCase() === 'i') {
+        event.preventDefault();
+        const bg = docRef.current.background;
+        if (selectedLayer?.type === 'text') {
+          openEyedropperWithCapture(
+            (hex) => updateLayer(selectedLayer.id, { color: hex }),
+            'Text color'
+          );
+        } else if (selectedLayer?.type === 'image') {
+          openEyedropperWithCapture(
+            (hex) => updateLayer(selectedLayer.id, {
+              overlayColor: hex,
+              overlayOpacity: selectedLayer.overlayOpacity || 1,
+            }),
+            'Overlay color'
+          );
+        } else {
+          openEyedropperWithCapture(
+            (hex) => updateBackground(bg.type === 'gradient' ? { from: hex } : { color: hex }),
+            bg.type === 'gradient' ? 'Gradient from' : 'Canvas color'
+          );
+        }
+        return;
+      }
 
       if (mod && event.shiftKey && event.key.toLowerCase() === 's') {
         event.preventDefault();
@@ -965,19 +1059,25 @@ export default function App() {
     deleteSelection,
     duplicateLayer,
     exportDialogOpen,
+    eyedropperOpen,
     groupSelection,
     handleOpenProject,
     handleSaveProject,
+    openEyedropperWithCapture,
     openExport,
     redo,
+    saveState,
     selectedId,
     selectedIds,
+    selectedLayer,
     selectedLayers,
     selectMany,
     stickerLibraryOpen,
     undo,
     ungroupSelection,
+    updateBackground,
     updateLayers,
+    updateLayer,
   ]);
 
   const addFromInput = (event, options) => {
@@ -1099,7 +1199,6 @@ export default function App() {
           layer={cropLayer}
           onApply={applyCrop}
           onCancel={() => setCropLayerId(null)}
-          onRotate={rotateCropImage}
         />
       ) : null}
 
@@ -1109,7 +1208,7 @@ export default function App() {
 
       {exportDialogOpen ? (
         <ExportDialog
-          selectedCount={selectedIds.length}
+          selectedCount={visibleSelectedIds.length}
           exporting={exporting}
           copying={copying}
           onClose={() => setExportDialogOpen(false)}
@@ -1140,7 +1239,33 @@ export default function App() {
         <SearchResultsPreview doc={doc} onClose={() => setSearchPreviewOpen(false)} />
       ) : null}
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      {confirmDialog ? (
+        <ConfirmDialog
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          cancelLabel={confirmDialog.cancelLabel}
+          tone={confirmDialog.tone}
+          onConfirm={confirmDialog.onConfirm}
+          onClose={() => setConfirmDialog(null)}
+        />
+      ) : null}
+
+      {saveState === 'loading' ? (
+        <div className="boot-overlay" role="status" aria-live="polite">
+          <div className="boot-card">
+            <span className="boot-spinner" aria-hidden="true" />
+            <div>
+              <strong>Restoring your project…</strong>
+              <span>One moment while the autosave loads.</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <div className="toast" role="status" aria-live="polite">{toast}</div>
+      ) : null}
 
       <ColorPickerTool
         isOpen={eyedropperOpen}

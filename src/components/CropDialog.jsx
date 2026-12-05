@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Crop, RotateCcw, RotateCw, X } from 'lucide-react';
 import { CROP_RATIOS, clamp } from '../lib/editor';
+import { rotateImageData } from '../lib/exportThumbnail';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 const MIN_SIZE = 0.04;
 
@@ -94,24 +96,28 @@ function resizeRatio(origin, handle, dx, dy, ratio) {
   };
 }
 
-export default function CropDialog({ layer, onApply, onCancel, onRotate }) {
-  const naturalW = Math.max(1, layer.naturalW || 1);
-  const naturalH = Math.max(1, layer.naturalH || 1);
-  const aspect = naturalW / naturalH;
+export default function CropDialog({ layer, onApply, onCancel }) {
+  const initialNaturalW = Math.max(1, layer.naturalW || 1);
+  const initialNaturalH = Math.max(1, layer.naturalH || 1);
 
+  const [source, setSource] = useState({
+    src: layer.src,
+    naturalW: initialNaturalW,
+    naturalH: initialNaturalH,
+  });
   const [crop, setCrop] = useState(() => initialCrop(layer.crop));
   const [ratio, setRatio] = useState('free');
   const [rotating, setRotating] = useState(false);
+  const [error, setError] = useState(null);
   const boxRef = useRef(null);
+  const dialogRef = useRef(null);
   const dragRef = useRef(null);
-  const sourceRef = useRef(layer.src);
 
-  useEffect(() => {
-    if (sourceRef.current === layer.src) return;
-    sourceRef.current = layer.src;
-    setCrop({ ...FULL_CROP });
-    setRatio('free');
-  }, [layer.src]);
+  const naturalW = source.naturalW;
+  const naturalH = source.naturalH;
+  const aspect = naturalW / naturalH;
+
+  useFocusTrap(dialogRef);
 
   useEffect(() => {
     const handleKey = (event) => {
@@ -189,11 +195,26 @@ export default function CropDialog({ layer, onApply, onCancel, onRotate }) {
   const rotate = async (direction) => {
     if (rotating) return;
     setRotating(true);
+    setError(null);
     try {
-      await onRotate(direction);
+      const result = await rotateImageData(source.src, direction);
+      setSource({ src: result.src, naturalW: result.w, naturalH: result.h });
+      setCrop({ ...FULL_CROP });
+      setRatio('free');
+    } catch {
+      setError('Could not rotate this image');
     } finally {
       setRotating(false);
     }
+  };
+
+  const apply = () => {
+    onApply({
+      crop,
+      src: source.src,
+      naturalW: source.naturalW,
+      naturalH: source.naturalH,
+    });
   };
 
   const chooseRatio = (value) => {
@@ -226,7 +247,7 @@ export default function CropDialog({ layer, onApply, onCancel, onRotate }) {
         if (event.target === event.currentTarget) onCancel();
       }}
     >
-      <div className="crop-dialog" role="dialog" aria-modal="true" aria-label="Crop image">
+      <div className="crop-dialog" role="dialog" aria-modal="true" aria-label="Crop image" ref={dialogRef}>
         <div className="crop-head">
           <div className="crop-head-title">
             <span className="crop-head-icon">
@@ -251,7 +272,7 @@ export default function CropDialog({ layer, onApply, onCancel, onRotate }) {
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
           >
-            <img src={layer.src} alt="" draggable={false} />
+            <img src={source.src} alt="" draggable={false} />
             <div
               className="crop-rect"
               style={{
@@ -316,6 +337,7 @@ export default function CropDialog({ layer, onApply, onCancel, onRotate }) {
               {Math.round(crop.w * naturalW)} × {Math.round(crop.h * naturalH)} px
             </span>
           </div>
+          {error ? <span className="crop-error">{error}</span> : null}
           <div className="crop-actions">
             <button type="button" className="btn btn-secondary" onClick={onCancel}>
               Cancel
@@ -323,7 +345,7 @@ export default function CropDialog({ layer, onApply, onCancel, onRotate }) {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => onApply(crop)}
+              onClick={apply}
             >
               <Check size={15} /> Apply crop
             </button>

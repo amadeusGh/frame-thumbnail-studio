@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CANVAS_H, CANVAS_W, layerBounds } from '../lib/editor';
 import { renderThumbnail } from '../lib/exportThumbnail';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 const FAKE_RESULTS = [
   {
@@ -120,6 +121,8 @@ export default function SearchResultsPreview({ doc, onClose }) {
   const [thumbUrl, setThumbUrl] = useState(null);
   const [rendering, setRendering] = useState(true);
   const urlRef = useRef(null);
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -162,7 +165,7 @@ export default function SearchResultsPreview({ doc, onClose }) {
 
   const primaryText =
     doc.layers
-      .filter((layer) => layer.type === 'text' && layer.text?.trim())
+      .filter((layer) => layer.type === 'text' && !layer.hidden && layer.text?.trim())
       .sort((a, b) => b.fontSize - a.fontSize)[0]?.text?.trim() || 'Your video title goes here';
 
   return (
@@ -170,7 +173,7 @@ export default function SearchResultsPreview({ doc, onClose }) {
       className="modal-backdrop"
       onPointerDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <section className="sr-dialog" role="dialog" aria-modal="true" aria-label="Search results preview">
+      <section className="sr-dialog" role="dialog" aria-modal="true" aria-label="Search results preview" ref={dialogRef}>
         <header className="modal-head">
           <div>
             <span className="modal-kicker">CTR check</span>

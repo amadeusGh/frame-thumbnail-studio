@@ -311,10 +311,11 @@ function TextInspector({
           >
             {(() => {
               const names = [
+                layer.fontFamily,
                 ...FONTS.map((f) => f.name),
                 ...getLoadedFonts(),
                 ...(loadedFonts || []),
-              ];
+              ].filter(Boolean);
               return [...new Set(names)].map((name) => (
                 <option key={name} value={name} style={{ fontFamily: `"${name}", sans-serif` }}>
                   {name}
@@ -549,7 +550,7 @@ function TextInspector({
             onTextStyle(style);
             setStyleDialog(null);
           }}
-          styles={styleDialog.styles}
+          styles={textStyles}
           setStyles={styleDialog.setStyles || setTextStyles}
           editingStyleId={styleDialog.editingStyleId}
         />

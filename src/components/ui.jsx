@@ -83,7 +83,7 @@ export function ColorField({ label, value, onChange, onEyedropper }) {
 
   const commit = (next) => {
     const normalized = next.startsWith('#') ? next : `#${next}`;
-    if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(normalized)) onChange(normalized);
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(normalized)) onChange(hexToCss(normalized));
   };
 
   return (

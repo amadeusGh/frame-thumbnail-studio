@@ -1,11 +1,14 @@
 import {
   CANVAS_H,
   CANVAS_W,
-  DEFAULT_BACKGROUND,
+  DEFAULT_FILTERS,
   clamp,
   createImageLayer,
   createTextLayer,
+  hexToCss,
+  normalizeBackground,
   normalizeCrop,
+  normalizeTextStyle,
   uid,
 } from './editor';
 
@@ -57,34 +60,89 @@ function finite(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+function num(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function safeImageSrc(src) {
+  return typeof src === 'string' && /^(data:image\/|blob:)/i.test(src) ? src : null;
+}
+
+function normalizeFilters(input) {
+  const filters = input && typeof input === 'object' ? input : {};
+  return {
+    brightness: clamp(num(filters.brightness, DEFAULT_FILTERS.brightness), 0, 300),
+    contrast: clamp(num(filters.contrast, DEFAULT_FILTERS.contrast), 0, 300),
+    saturation: clamp(num(filters.saturation, DEFAULT_FILTERS.saturation), 0, 300),
+    hue: clamp(num(filters.hue, DEFAULT_FILTERS.hue), -180, 180),
+    blur: clamp(num(filters.blur, DEFAULT_FILTERS.blur), 0, 50),
+    grayscale: clamp(num(filters.grayscale, DEFAULT_FILTERS.grayscale), 0, 100),
+    sepia: clamp(num(filters.sepia, DEFAULT_FILTERS.sepia), 0, 100),
+  };
+}
+
 function normalizeLayer(layer) {
   if (!layer || typeof layer !== 'object') return null;
   if (layer.type !== 'text' && layer.type !== 'image') return null;
 
   let next;
   if (layer.type === 'image') {
-    if (typeof layer.src !== 'string' || !layer.src) return null;
-    next = createImageLayer(layer.src, layer.naturalW, layer.naturalH, layer);
+    const src = safeImageSrc(layer.src);
+    if (!src) return null;
+    next = createImageLayer(src, num(layer.naturalW, CANVAS_W), num(layer.naturalH, CANVAS_H), layer);
     next.crop = normalizeCrop(layer.crop);
     next.fit = ['cover', 'contain', 'fill'].includes(next.fit) ? next.fit : 'cover';
-    next.naturalW = Math.max(1, finite(next.naturalW, CANVAS_W));
-    next.naturalH = Math.max(1, finite(next.naturalH, CANVAS_H));
+    next.naturalW = Math.max(1, num(next.naturalW, CANVAS_W));
+    next.naturalH = Math.max(1, num(next.naturalH, CANVAS_H));
+    next.filters = normalizeFilters(next.filters);
+    next.overlayColor = hexToCss(next.overlayColor);
+    next.overlayOpacity = clamp(num(next.overlayOpacity, 0), 0, 1);
+    next.flipH = Boolean(next.flipH);
+    next.flipV = Boolean(next.flipV);
   } else {
     next = createTextLayer(layer);
+    next.text = typeof next.text === 'string' ? next.text.slice(0, 5000) : '';
+    next.fontFamily =
+      typeof next.fontFamily === 'string' && next.fontFamily.trim()
+        ? next.fontFamily.trim().slice(0, 80)
+        : 'Montserrat';
+    next.fontSize = clamp(num(next.fontSize, 92), 8, 400);
+    next.fontWeight = clamp(Math.round(num(next.fontWeight, 900) / 100) * 100, 100, 900);
+    next.italic = Boolean(next.italic);
+    next.align = ['left', 'center', 'right'].includes(next.align) ? next.align : 'center';
+    next.color = hexToCss(next.color);
+    next.lineHeight = clamp(num(next.lineHeight, 1.05), 0.5, 3);
+    next.letterSpacing = clamp(num(next.letterSpacing, 0), -50, 100);
+    next.uppercase = Boolean(next.uppercase);
+    next.bgEnabled = Boolean(next.bgEnabled);
+    next.bgColor = hexToCss(next.bgColor);
+    next.bgOpacity = clamp(num(next.bgOpacity, 1), 0, 1);
+    next.bgPadding = clamp(num(next.bgPadding, 24), 0, 200);
+    next.bgRadius = clamp(num(next.bgRadius, 16), 0, 200);
+    next.strokeEnabled = Boolean(next.strokeEnabled);
+    next.strokeColor = hexToCss(next.strokeColor);
+    next.strokeWidth = clamp(num(next.strokeWidth, 2), 0, 40);
+    next.shadowEnabled = Boolean(next.shadowEnabled);
+    next.shadowColor = hexToCss(next.shadowColor);
+    next.shadowOpacity = clamp(num(next.shadowOpacity, 0.5), 0, 1);
+    next.shadowBlur = clamp(num(next.shadowBlur, 26), 0, 120);
+    next.shadowX = clamp(num(next.shadowX, 0), -120, 120);
+    next.shadowY = clamp(num(next.shadowY, 10), -120, 120);
   }
 
   next.id = typeof layer.id === 'string' && layer.id ? layer.id : uid();
-  next.x = finite(next.x, 0);
-  next.y = finite(next.y, 0);
-  next.w = Math.max(1, finite(next.w, CANVAS_W));
-  next.h = Math.max(1, finite(next.h, CANVAS_H));
-  next.rotation = finite(next.rotation, 0);
-  next.opacity = clamp(finite(next.opacity, 1), 0, 1);
+  next.x = num(next.x, 0);
+  next.y = num(next.y, 0);
+  next.w = Math.max(1, num(next.w, CANVAS_W));
+  next.h = Math.max(1, num(next.h, CANVAS_H));
+  next.rotation = num(next.rotation, 0);
+  next.opacity = clamp(num(next.opacity, 1), 0, 1);
   next.hidden = Boolean(next.hidden);
   next.locked = Boolean(next.locked);
   next.groupId = typeof next.groupId === 'string' && next.groupId ? next.groupId : null;
   next.customName = typeof next.customName === 'string' ? next.customName.slice(0, 80) : '';
-  next.radius = Math.max(0, finite(next.radius, 0));
+  next.radius = clamp(num(next.radius, 0), 0, 1000);
   return next;
 }
 
@@ -95,16 +153,44 @@ function normalizeLayer(layer) {
 export function normalizeDoc(input) {
   if (!input || typeof input !== 'object' || !Array.isArray(input.layers)) return null;
 
-  const background = {
-    ...DEFAULT_BACKGROUND,
-    ...(input.background && typeof input.background === 'object' ? input.background : {}),
-  };
-  if (background.type !== 'solid' && background.type !== 'gradient') {
-    background.type = 'gradient';
+  const background = normalizeBackground(input.background);
+  const layers = [];
+  const seen = new Set();
+  for (const raw of input.layers) {
+    const layer = normalizeLayer(raw);
+    if (!layer) continue;
+    if (seen.has(layer.id)) layer.id = uid();
+    seen.add(layer.id);
+    layers.push(layer);
   }
-
-  const layers = input.layers.map(normalizeLayer).filter(Boolean);
   return { background, layers };
+}
+
+function normalizeStyles(input) {
+  return Array.isArray(input) ? input.map(normalizeTextStyle).filter(Boolean) : [];
+}
+
+/** Validates a saved layout template coming from storage or an import. */
+export function normalizeTemplate(input) {
+  if (!input || typeof input !== 'object' || !Array.isArray(input.layers)) return null;
+  const name =
+    typeof input.name === 'string' && input.name.trim() ? input.name.trim().slice(0, 60) : '';
+  if (!name) return null;
+  const layers = input.layers.map(normalizeLayer).filter(Boolean);
+  if (!layers.length) return null;
+  const thumb =
+    typeof input.thumb === 'string' && /^data:image\//i.test(input.thumb) ? input.thumb : '';
+  return {
+    id: typeof input.id === 'string' && input.id ? input.id : uid(),
+    name,
+    thumb,
+    layers,
+    background: normalizeBackground(input.background),
+  };
+}
+
+function normalizeTemplates(input) {
+  return Array.isArray(input) ? input.map(normalizeTemplate).filter(Boolean) : [];
 }
 
 export async function loadStoredDoc() {
@@ -213,22 +299,22 @@ export async function loadTextStyles() {
     const record = await new Promise((resolve, reject) => {
       const tx = db.transaction(STYLE_STORE, 'readonly');
       const request = tx.objectStore(STYLE_STORE).get('all');
-      request.onsuccess = () => resolve(request.result || { styles: [] });
+      request.onsuccess = () => resolve(request.result || null);
       request.onerror = () => reject(request.error);
     });
-    if (record?.styles) return record.styles;
+    if (record && Array.isArray(record.styles)) return normalizeStyles(record.styles);
   } catch {
     /* fall through to localStorage */
   }
   try {
     const raw = localStorage.getItem(LOCAL_STYLE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return normalizeStyles(JSON.parse(raw));
   } catch { }
   return [];
 }
 
 export async function saveTextStyles(styles) {
-  const payload = { styles, savedAt: Date.now() };
+  const payload = { styles: normalizeStyles(styles), savedAt: Date.now() };
   try {
     const db = await openDatabase();
     await new Promise((resolve, reject) => {
@@ -255,22 +341,22 @@ export async function loadLayoutTemplates() {
     const record = await new Promise((resolve, reject) => {
       const tx = db.transaction(TEMPLATE_STORE, 'readonly');
       const request = tx.objectStore(TEMPLATE_STORE).get('all');
-      request.onsuccess = () => resolve(request.result || { templates: [] });
+      request.onsuccess = () => resolve(request.result || null);
       request.onerror = () => reject(request.error);
     });
-    if (record?.templates) return record.templates;
+    if (record && Array.isArray(record.templates)) return normalizeTemplates(record.templates);
   } catch {
     /* fall through to localStorage */
   }
   try {
     const raw = localStorage.getItem(LOCAL_TEMPLATE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return normalizeTemplates(JSON.parse(raw));
   } catch { }
   return [];
 }
 
 export async function saveLayoutTemplates(templates) {
-  const payload = { templates, savedAt: Date.now() };
+  const payload = { templates: normalizeTemplates(templates), savedAt: Date.now() };
   try {
     const db = await openDatabase();
     await new Promise((resolve, reject) => {

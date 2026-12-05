@@ -107,8 +107,8 @@ export default function ColorPickerTool({
     drawMagnifier(point.clientX, point.clientY, point.x, point.y);
   };
 
-  const handleClick = () => {
-    const point = posRef.current;
+  const handlePick = (event) => {
+    const point = resolvePoint(event) || posRef.current;
     if (!point) return;
     const hex = sample(snapshotRef?.current, point.x, point.y);
     if (hex) onPickColor(hex);
@@ -131,14 +131,17 @@ export default function ColorPickerTool({
     <>
       <div
         className="eyedropper-overlay"
-        onMouseMove={handleMove}
-        onMouseLeave={() => {
+        onPointerMove={handleMove}
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          handleMove(event);
+        }}
+        onPointerLeave={() => {
           setVisible(false);
           setPickedColor(null);
         }}
-        onClick={handleClick}
+        onPointerUp={handlePick}
         onWheel={handleWheel}
-        onPointerDown={(e) => e.stopPropagation()}
       />
 
       {visible ? (

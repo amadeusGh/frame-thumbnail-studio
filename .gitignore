@@ -5,6 +5,11 @@ node_modules/
 dist/
 dist-ssr/
 
+# Test output
+coverage/
+playwright-report/
+test-results/
+
 # Local environment files
 .env
 .env.*

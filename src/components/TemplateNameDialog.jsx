@@ -2,11 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { Save, X } from 'lucide-react';
 import { useFocusTrap } from '../lib/useFocusTrap';
 
-export default function TemplateNameDialog({
-  defaultName = 'My Template',
-  onSave,
-  onClose,
-}) {
+export default function TemplateNameDialog({ defaultName = 'My Template', onSave, onClose }) {
   const [name, setName] = useState(defaultName);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -46,7 +42,10 @@ export default function TemplateNameDialog({
   }, [onClose, handleSave, saving]);
 
   return (
-    <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && !saving && onClose()}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && !saving && onClose()}
+    >
       <section
         className="template-name-dialog"
         role="dialog"
@@ -59,7 +58,14 @@ export default function TemplateNameDialog({
             <span className="modal-kicker">Template</span>
             <h2>Save as template</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose} disabled={saving}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+            disabled={saving}
+          >
             <X size={16} />
           </button>
         </header>
@@ -76,7 +82,11 @@ export default function TemplateNameDialog({
               placeholder="e.g. MrBeast Classic, Tutorial, Review"
             />
           </label>
-          {error ? <div className="dialog-error" role="alert">{error}</div> : null}
+          {error ? (
+            <div className="dialog-error" role="alert">
+              {error}
+            </div>
+          ) : null}
         </div>
 
         <footer className="modal-foot">

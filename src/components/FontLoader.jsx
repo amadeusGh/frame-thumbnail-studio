@@ -3,32 +3,114 @@ import { Search, X, ExternalLink, Download, Check } from 'lucide-react';
 import { FONTS } from '../lib/editor';
 import { useFocusTrap } from '../lib/useFocusTrap';
 
+/* eslint-disable react-refresh/only-export-components */
+
 const STORAGE_KEY = 'frame.googleFonts.v1';
 
 /** Curated list of popular Google Font families (names only — loaded on demand). */
 const GOOGLE_FONTS = [
   // Sans
-  'Inter', 'Montserrat', 'Manrope', 'Rubik', 'Roboto', 'Roboto Condensed', 'Outfit',
-  'Plus Jakarta Sans', 'DM Sans', 'Space Grotesk', 'Work Sans', 'Poppins', 'Nunito',
-  'Nunito Sans', 'Mulish', 'Karla', 'Figtree', 'Sora', 'Barlow', 'Barlow Condensed',
-  'Archivo', 'Archivo Black', 'Lexend', 'Public Sans', 'Jost', 'Urbanist', 'Cabin',
-  'Quicksand', 'Raleway', 'Lato', 'Open Sans', 'Source Sans 3', 'Fira Sans', 'Titillium Web',
+  'Inter',
+  'Montserrat',
+  'Manrope',
+  'Rubik',
+  'Roboto',
+  'Roboto Condensed',
+  'Outfit',
+  'Plus Jakarta Sans',
+  'DM Sans',
+  'Space Grotesk',
+  'Work Sans',
+  'Poppins',
+  'Nunito',
+  'Nunito Sans',
+  'Mulish',
+  'Karla',
+  'Figtree',
+  'Sora',
+  'Barlow',
+  'Barlow Condensed',
+  'Archivo',
+  'Archivo Black',
+  'Lexend',
+  'Public Sans',
+  'Jost',
+  'Urbanist',
+  'Cabin',
+  'Quicksand',
+  'Raleway',
+  'Lato',
+  'Open Sans',
+  'Source Sans 3',
+  'Fira Sans',
+  'Titillium Web',
   // Serif
-  'Playfair Display', 'Merriweather', 'Source Serif 4', 'Libre Baskerville', 'Crimson Text',
-  'Spectral', 'Bitter', 'Lora', 'EB Garamond', 'Cormorant Garamond', 'DM Serif Display',
-  'DM Serif Text', 'Abril Fatface', 'Bodoni Moda', 'Prata', 'Zilla Slab', 'Roboto Slab',
+  'Playfair Display',
+  'Merriweather',
+  'Source Serif 4',
+  'Libre Baskerville',
+  'Crimson Text',
+  'Spectral',
+  'Bitter',
+  'Lora',
+  'EB Garamond',
+  'Cormorant Garamond',
+  'DM Serif Display',
+  'DM Serif Text',
+  'Abril Fatface',
+  'Bodoni Moda',
+  'Prata',
+  'Zilla Slab',
+  'Roboto Slab',
   // Display
-  'Oswald', 'Bebas Neue', 'Unbounded', 'Russo One', 'Permanent Marker', 'Fredoka',
-  'Bangers', 'Anton', 'Alfa Slab One', 'Righteous', 'Bungee', 'Black Ops One', 'Teko',
-  'Staatliches', 'Passion One', 'Lilita One', 'Sigmar One', 'Monoton', 'Audiowide',
+  'Oswald',
+  'Bebas Neue',
+  'Unbounded',
+  'Russo One',
+  'Permanent Marker',
+  'Fredoka',
+  'Bangers',
+  'Anton',
+  'Alfa Slab One',
+  'Righteous',
+  'Bungee',
+  'Black Ops One',
+  'Teko',
+  'Staatliches',
+  'Passion One',
+  'Lilita One',
+  'Sigmar One',
+  'Monoton',
+  'Audiowide',
   // Mono
-  'JetBrains Mono', 'Fira Code', 'Space Mono', 'IBM Plex Mono', 'Source Code Pro',
-  'Inconsolata', 'Roboto Mono', 'Ubuntu Mono', 'Courier Prime',
+  'JetBrains Mono',
+  'Fira Code',
+  'Space Mono',
+  'IBM Plex Mono',
+  'Source Code Pro',
+  'Inconsolata',
+  'Roboto Mono',
+  'Ubuntu Mono',
+  'Courier Prime',
   // Handwriting
-  'Caveat', 'Patrick Hand', 'Amatic SC', 'Dancing Script', 'Pacifico', 'Kalam',
-  'Indie Flower', 'Shadows Into Light', 'Satisfy', 'Courgette', 'Great Vibes',
+  'Caveat',
+  'Patrick Hand',
+  'Amatic SC',
+  'Dancing Script',
+  'Pacifico',
+  'Kalam',
+  'Indie Flower',
+  'Shadows Into Light',
+  'Satisfy',
+  'Courgette',
+  'Great Vibes',
   // Pixel / misc
-  'Press Start 2P', 'Silkscreen', 'VT323', 'Orbitron', 'Exo 2', 'Chakra Petch',
+  'Press Start 2P',
+  'Silkscreen',
+  'VT323',
+  'Orbitron',
+  'Exo 2',
+  'Chakra Petch',
 ];
 
 const CATEGORIES = [
@@ -41,11 +123,106 @@ const CATEGORIES = [
 ];
 
 const CATEGORY_SETS = {
-  sans: ['Inter', 'Montserrat', 'Manrope', 'Rubik', 'Roboto', 'Roboto Condensed', 'Outfit', 'Plus Jakarta Sans', 'DM Sans', 'Space Grotesk', 'Work Sans', 'Poppins', 'Nunito', 'Nunito Sans', 'Mulish', 'Karla', 'Figtree', 'Sora', 'Barlow', 'Barlow Condensed', 'Archivo', 'Archivo Black', 'Lexend', 'Public Sans', 'Jost', 'Urbanist', 'Cabin', 'Quicksand', 'Raleway', 'Lato', 'Open Sans', 'Source Sans 3', 'Fira Sans', 'Titillium Web'],
-  serif: ['Playfair Display', 'Merriweather', 'Source Serif 4', 'Libre Baskerville', 'Crimson Text', 'Spectral', 'Bitter', 'Lora', 'EB Garamond', 'Cormorant Garamond', 'DM Serif Display', 'DM Serif Text', 'Abril Fatface', 'Bodoni Moda', 'Prata', 'Zilla Slab', 'Roboto Slab'],
-  display: ['Oswald', 'Bebas Neue', 'Unbounded', 'Russo One', 'Permanent Marker', 'Fredoka', 'Bangers', 'Anton', 'Alfa Slab One', 'Righteous', 'Bungee', 'Black Ops One', 'Teko', 'Staatliches', 'Passion One', 'Lilita One', 'Sigmar One', 'Monoton', 'Audiowide'],
-  mono: ['JetBrains Mono', 'Fira Code', 'Space Mono', 'IBM Plex Mono', 'Source Code Pro', 'Inconsolata', 'Roboto Mono', 'Ubuntu Mono', 'Courier Prime'],
-  hand: ['Caveat', 'Patrick Hand', 'Amatic SC', 'Dancing Script', 'Pacifico', 'Kalam', 'Indie Flower', 'Shadows Into Light', 'Satisfy', 'Courgette', 'Great Vibes'],
+  sans: [
+    'Inter',
+    'Montserrat',
+    'Manrope',
+    'Rubik',
+    'Roboto',
+    'Roboto Condensed',
+    'Outfit',
+    'Plus Jakarta Sans',
+    'DM Sans',
+    'Space Grotesk',
+    'Work Sans',
+    'Poppins',
+    'Nunito',
+    'Nunito Sans',
+    'Mulish',
+    'Karla',
+    'Figtree',
+    'Sora',
+    'Barlow',
+    'Barlow Condensed',
+    'Archivo',
+    'Archivo Black',
+    'Lexend',
+    'Public Sans',
+    'Jost',
+    'Urbanist',
+    'Cabin',
+    'Quicksand',
+    'Raleway',
+    'Lato',
+    'Open Sans',
+    'Source Sans 3',
+    'Fira Sans',
+    'Titillium Web',
+  ],
+  serif: [
+    'Playfair Display',
+    'Merriweather',
+    'Source Serif 4',
+    'Libre Baskerville',
+    'Crimson Text',
+    'Spectral',
+    'Bitter',
+    'Lora',
+    'EB Garamond',
+    'Cormorant Garamond',
+    'DM Serif Display',
+    'DM Serif Text',
+    'Abril Fatface',
+    'Bodoni Moda',
+    'Prata',
+    'Zilla Slab',
+    'Roboto Slab',
+  ],
+  display: [
+    'Oswald',
+    'Bebas Neue',
+    'Unbounded',
+    'Russo One',
+    'Permanent Marker',
+    'Fredoka',
+    'Bangers',
+    'Anton',
+    'Alfa Slab One',
+    'Righteous',
+    'Bungee',
+    'Black Ops One',
+    'Teko',
+    'Staatliches',
+    'Passion One',
+    'Lilita One',
+    'Sigmar One',
+    'Monoton',
+    'Audiowide',
+  ],
+  mono: [
+    'JetBrains Mono',
+    'Fira Code',
+    'Space Mono',
+    'IBM Plex Mono',
+    'Source Code Pro',
+    'Inconsolata',
+    'Roboto Mono',
+    'Ubuntu Mono',
+    'Courier Prime',
+  ],
+  hand: [
+    'Caveat',
+    'Patrick Hand',
+    'Amatic SC',
+    'Dancing Script',
+    'Pacifico',
+    'Kalam',
+    'Indie Flower',
+    'Shadows Into Light',
+    'Satisfy',
+    'Courgette',
+    'Great Vibes',
+  ],
 };
 
 export function getLoadedFonts() {
@@ -79,7 +256,7 @@ function fontCssUrl(name) {
 export function injectFontLink(name) {
   if (typeof document === 'undefined' || !name) return null;
   const existing = Array.from(document.head.querySelectorAll('link[data-google-font]')).find(
-    (link) => link.dataset.googleFont === name
+    (link) => link.dataset.googleFont === name,
   );
   if (existing) return existing;
   const link = document.createElement('link');
@@ -159,7 +336,7 @@ export function ensureFontsForDoc(doc) {
     doc.layers
       .filter((layer) => layer.type === 'text' && typeof layer.fontFamily === 'string')
       .map((layer) => layer.fontFamily.trim())
-      .filter(Boolean)
+      .filter(Boolean),
   );
   for (const name of families) {
     if (builtIn.has(name)) continue;
@@ -179,7 +356,13 @@ export function restoreLoadedFonts() {
   }
 }
 
-export default function FontLoaderModal({ isOpen, onClose, onSelectFont, currentFont, error: initialError }) {
+export default function FontLoaderModal({
+  isOpen,
+  onClose,
+  onSelectFont,
+  currentFont,
+  error: initialError,
+}) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [custom, setCustom] = useState('');
@@ -210,18 +393,16 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  const loaded = useMemo(() => new Set(getLoadedFonts()), [isOpen, loadingName]);
+  const loaded = new Set(getLoadedFonts());
 
   const list = useMemo(() => {
     const base = category === 'all' ? GOOGLE_FONTS : CATEGORY_SETS[category] || [];
     const q = query.trim().toLowerCase();
-    const matches = (name) => (!q || name.toLowerCase().includes(q));
+    const matches = (name) => !q || name.toLowerCase().includes(q);
     const filtered = base.filter(matches);
-    const loadedExtra = getLoadedFonts().filter(
-      (name) => !base.includes(name) && matches(name)
-    );
+    const loadedExtra = getLoadedFonts().filter((name) => !base.includes(name) && matches(name));
     return [...new Set([...loadedExtra, ...filtered])];
-  }, [category, query, loaded]);
+  }, [category, query]);
 
   const pick = async (name) => {
     const trimmed = name.trim();
@@ -242,14 +423,29 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="font-loader-dialog" role="dialog" aria-modal="true" aria-label="Google Fonts" ref={dialogRef}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <section
+        className="font-loader-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Google Fonts"
+        ref={dialogRef}
+      >
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Fonts</span>
             <h2>Google Fonts library</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>
@@ -265,7 +461,12 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
               autoFocus
             />
             {query ? (
-              <button type="button" className="icon-btn font-search-clear" onClick={() => setQuery('')} title="Clear">
+              <button
+                type="button"
+                className="icon-btn font-search-clear"
+                onClick={() => setQuery('')}
+                title="Clear"
+              >
                 <X size={12} />
               </button>
             ) : null}
@@ -296,7 +497,12 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
                 if (e.key === 'Enter') pick(custom);
               }}
             />
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => pick(custom)} disabled={!custom.trim()}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => pick(custom)}
+              disabled={!custom.trim()}
+            >
               <Download size={13} /> Load
             </button>
           </div>
@@ -315,12 +521,16 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
                   onClick={() => pick(name)}
                   onMouseEnter={() => injectFontLink(name)}
                 >
-                  <span className="font-preview" style={{ fontFamily: `"${name}", sans-serif` }}>Aa</span>
+                  <span className="font-preview" style={{ fontFamily: `"${name}", sans-serif` }}>
+                    Aa
+                  </span>
                   <span className="font-name">{name}</span>
                   {loadingName === name ? (
                     <span className="font-badge loading">Loading…</span>
                   ) : isLoaded ? (
-                    <span className="font-badge loaded"><Check size={10} /></span>
+                    <span className="font-badge loaded">
+                      <Check size={10} />
+                    </span>
                   ) : null}
                 </button>
               );
@@ -330,7 +540,9 @@ export default function FontLoaderModal({ isOpen, onClose, onSelectFont, current
         </div>
 
         <footer className="modal-foot">
-          <span className="font-foot-note">Fonts load from Google Fonts and stay available offline after first use.</span>
+          <span className="font-foot-note">
+            Fonts load from Google Fonts and stay available offline after first use.
+          </span>
           <a
             href="https://fonts.google.com/"
             target="_blank"

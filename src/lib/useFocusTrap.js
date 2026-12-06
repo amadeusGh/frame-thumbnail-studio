@@ -15,7 +15,7 @@ export function useFocusTrap(ref, active = true) {
 
     const focusable = () =>
       Array.from(root.querySelectorAll(FOCUSABLE)).filter(
-        (element) => element.offsetParent !== null || element === document.activeElement
+        (element) => element.offsetParent !== null || element === document.activeElement,
       );
 
     if (!root.contains(document.activeElement)) {

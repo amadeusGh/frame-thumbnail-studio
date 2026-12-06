@@ -56,7 +56,7 @@ export function useHistory(initial) {
       }, 550);
       sync();
     },
-    [sync]
+    [sync],
   );
 
   const undo = useCallback(() => {
@@ -96,7 +96,7 @@ export function useHistory(initial) {
       setDoc(next);
       sync();
     },
-    [seal, sync]
+    [seal, sync],
   );
 
   /**
@@ -113,14 +113,14 @@ export function useHistory(initial) {
       setDoc(next);
       sync();
     },
-    [seal, sync]
+    [seal, sync],
   );
 
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     },
-    []
+    [],
   );
 
   return { doc, update, undo, redo, reset, replace, ...flags };

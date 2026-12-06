@@ -10,7 +10,7 @@ export default function StickerLibrary({ onAdd, onClose }) {
   const dialogRef = useRef(null);
   useFocusTrap(dialogRef);
   const stickers = STICKER_LIBRARY.filter(
-    (sticker) => category === 'All' || sticker.category === category
+    (sticker) => category === 'All' || sticker.category === category,
   );
 
   useEffect(() => {
@@ -22,14 +22,29 @@ export default function StickerLibrary({ onAdd, onClose }) {
   }, [onClose]);
 
   return (
-    <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="sticker-dialog" role="dialog" aria-modal="true" aria-label="Sticker library" ref={dialogRef}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <section
+        className="sticker-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sticker library"
+        ref={dialogRef}
+      >
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Library</span>
             <h2>Stickers & shapes</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>

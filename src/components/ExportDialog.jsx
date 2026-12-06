@@ -43,14 +43,29 @@ export default function ExportDialog({
   const dimensions = scale === 2 ? '2560 × 1440' : '1280 × 720';
 
   return (
-    <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="export-dialog" role="dialog" aria-modal="true" aria-label="Export image" ref={dialogRef}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <section
+        className="export-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Export image"
+        ref={dialogRef}
+      >
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Export</span>
             <h2>Save your frame</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>
@@ -141,7 +156,11 @@ export default function ExportDialog({
             type="button"
             className="btn btn-secondary"
             disabled={!canCopy || busy}
-            title={canCopy ? 'Copy full canvas as PNG' : 'Clipboard copy is available for full-canvas PNG'}
+            title={
+              canCopy
+                ? 'Copy full canvas as PNG'
+                : 'Clipboard copy is available for full-canvas PNG'
+            }
             onClick={() => onCopy({ format: 'png', scale, quality: 1, selectedOnly: false })}
           >
             <Clipboard size={14} />

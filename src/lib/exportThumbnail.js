@@ -97,7 +97,7 @@ function drawBackground(ctx, bg) {
       cx - (dx * length) / 2,
       cy - (dy * length) / 2,
       cx + (dx * length) / 2,
-      cy + (dy * length) / 2
+      cy + (dy * length) / 2,
     );
     gradient.addColorStop(0, hexToCss(bg.from));
     gradient.addColorStop(1, hexToCss(bg.to));
@@ -181,10 +181,19 @@ function drawTextLayer(ctx, layer) {
   const maxWidth = Math.max(0, ...widths);
   const plateWidth = Math.min(layer.w, Math.ceil(maxWidth) + padding * 2);
   const plateHeight = textHeight + padding * 2;
-  let plateX = 0;
-  if (layer.align === 'center') plateX = (layer.w - plateWidth) / 2;
-  else if (layer.align === 'right') plateX = layer.w - plateWidth;
-  const plateY = (layer.h - plateHeight) / 2;
+  const plateX =
+    layer.align === 'center'
+      ? (layer.w - plateWidth) / 2
+      : layer.align === 'right'
+        ? layer.w - plateWidth
+        : 0;
+  const verticalAlign = layer.verticalAlign || 'middle';
+  const plateY =
+    verticalAlign === 'top'
+      ? 0
+      : verticalAlign === 'bottom'
+        ? layer.h - plateHeight
+        : (layer.h - plateHeight) / 2;
 
   if (layer.bgEnabled) {
     ctx.fillStyle = withAlpha(layer.bgColor, layer.bgOpacity);
@@ -268,10 +277,10 @@ async function ensureFonts(layers) {
         .load(
           `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${Math.max(
             12,
-            layer.fontSize
-          )}px "${layer.fontFamily}"`
+            layer.fontSize,
+          )}px "${layer.fontFamily}"`,
         )
-        .catch(() => null)
+        .catch(() => null),
     );
   }
   await Promise.all(loads);
@@ -298,7 +307,7 @@ function canvasBlob(canvas, type, quality) {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('Could not create image'))),
       type,
-      quality
+      quality,
     );
   });
 }
@@ -307,9 +316,7 @@ export async function renderThumbnail(doc, options = {}) {
   const format = FORMAT_TYPES[options.format] ? options.format : 'png';
   const type = FORMAT_TYPES[format];
   const requestedScale = Number(options.scale);
-  const scale = Number.isFinite(requestedScale)
-    ? Math.min(4, Math.max(0.05, requestedScale))
-    : 1;
+  const scale = Number.isFinite(requestedScale) ? Math.min(4, Math.max(0.05, requestedScale)) : 1;
   const selectedIds = new Set(options.selectedIds || []);
   const wantsSelection = Boolean(options.selectedOnly);
   const visibleSelected = doc.layers.filter((layer) => selectedIds.has(layer.id) && !layer.hidden);
@@ -317,9 +324,7 @@ export async function renderThumbnail(doc, options = {}) {
     throw new Error('Nothing visible is selected');
   }
   const selectedOnly = Boolean(wantsSelection && selectedIds.size);
-  const layers = selectedOnly
-    ? visibleSelected
-    : doc.layers.filter((layer) => !layer.hidden);
+  const layers = selectedOnly ? visibleSelected : doc.layers.filter((layer) => !layer.hidden);
   const bounds = selectedOnly ? selectionBounds(layers) : null;
   const area = bounds
     ? {
@@ -358,7 +363,7 @@ export async function renderThumbnail(doc, options = {}) {
         } catch {
           /* skip broken image */
         }
-      })
+      }),
   );
 
   await new Promise((resolve) => setTimeout(resolve, 100));

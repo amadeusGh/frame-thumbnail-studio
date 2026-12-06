@@ -5,6 +5,7 @@ import {
   FilePlus,
   FolderOpen,
   Frame,
+  HelpCircle,
   LayoutTemplate,
   Redo2,
   Save,
@@ -41,6 +42,7 @@ export default function TopBar({
   preview,
   onTogglePreview,
   onSearchPreview,
+  onShowHotkeys,
 }) {
   return (
     <header className="topbar">
@@ -109,17 +111,29 @@ export default function TopBar({
         >
           <Search size={15} />
           <span>CTR check</span>
+          <kbd className="btn-kbd">C</kbd>
         </button>
 
         <button
           type="button"
           className={`btn btn-secondary preview-toggle ${preview ? 'active' : ''}`}
-          title="Toggle the YouTube interface preview"
+          title="Toggle the YouTube interface preview · P"
           aria-pressed={preview}
           onClick={onTogglePreview}
         >
           {preview ? <EyeOff size={15} /> : <Eye size={15} />}
           <span>Preview</span>
+          <kbd className="btn-kbd">P</kbd>
+        </button>
+
+        <button
+          type="button"
+          className="icon-btn help-btn"
+          title="Keyboard shortcuts · ?"
+          aria-label="Keyboard shortcuts"
+          onClick={onShowHotkeys}
+        >
+          <HelpCircle size={15} />
         </button>
 
         <span

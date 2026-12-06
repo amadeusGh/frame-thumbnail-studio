@@ -47,7 +47,13 @@ export default function ConfirmDialog({
             <span className="modal-kicker">Confirm</span>
             <h2>{title}</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>

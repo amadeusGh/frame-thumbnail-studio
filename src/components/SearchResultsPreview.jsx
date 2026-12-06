@@ -68,7 +68,12 @@ function buildChecklist(doc) {
   const insideSafe = layers.every((layer) => {
     if (layer.rotation) return true;
     const box = layerBounds(layer);
-    return box.x >= marginX && box.y >= marginY && box.x + box.w <= CANVAS_W - marginX && box.y + box.h <= CANVAS_H - marginY;
+    return (
+      box.x >= marginX &&
+      box.y >= marginY &&
+      box.x + box.w <= CANVAS_W - marginX &&
+      box.y + box.h <= CANVAS_H - marginY
+    );
   });
 
   return [
@@ -161,19 +166,32 @@ export default function SearchResultsPreview({ doc, onClose }) {
   const score = checklist.filter((item) => item.pass).length;
   const total = checklist.length;
   const scoreLabel =
-    score === total ? 'Great' : score >= total - 2 ? 'Good' : score >= total - 4 ? 'Needs work' : 'Weak';
+    score === total
+      ? 'Great'
+      : score >= total - 2
+        ? 'Good'
+        : score >= total - 4
+          ? 'Needs work'
+          : 'Weak';
 
   const primaryText =
     doc.layers
       .filter((layer) => layer.type === 'text' && !layer.hidden && layer.text?.trim())
-      .sort((a, b) => b.fontSize - a.fontSize)[0]?.text?.trim() || 'Your video title goes here';
+      .sort((a, b) => b.fontSize - a.fontSize)[0]
+      ?.text?.trim() || 'Your video title goes here';
 
   return (
     <div
       className="modal-backdrop"
       onPointerDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <section className="sr-dialog" role="dialog" aria-modal="true" aria-label="Search results preview" ref={dialogRef}>
+      <section
+        className="sr-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search results preview"
+        ref={dialogRef}
+      >
         <header className="modal-head">
           <div>
             <span className="modal-kicker">CTR check</span>
@@ -220,7 +238,14 @@ export default function SearchResultsPreview({ doc, onClose }) {
                 <Smartphone size={13} /> Mobile
               </button>
             </div>
-            <button type="button" className="icon-btn" title="Close" aria-label="Close" autoFocus onClick={onClose}>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Close"
+              aria-label="Close"
+              autoFocus
+              onClick={onClose}
+            >
               <X size={16} />
             </button>
           </div>
@@ -238,12 +263,16 @@ export default function SearchResultsPreview({ doc, onClose }) {
                   <div className="sr-search">
                     <Search size={13} />
                     <span className="sr-search-text">how to grow on youtube</span>
-                    <span className="sr-mic"><Mic size={12} /></span>
+                    <span className="sr-mic">
+                      <Mic size={12} />
+                    </span>
                   </div>
                   <div className="sr-top-actions">
                     <span className="sr-top-dot" />
                     <span className="sr-top-dot" />
-                    <span className="sr-top-avatar"><User size={12} /></span>
+                    <span className="sr-top-avatar">
+                      <User size={12} />
+                    </span>
                   </div>
                 </div>
 
@@ -266,8 +295,8 @@ export default function SearchResultsPreview({ doc, onClose }) {
                           Your channel <span>·</span> 128K views <span>·</span> 2 days ago
                         </p>
                         <p className="sr-desc">
-                          This is exactly how your thumbnail appears on a real YouTube search page at
-                          168 × 94 px.
+                          This is exactly how your thumbnail appears on a real YouTube search page
+                          at 168 × 94 px.
                         </p>
                         <span className="sr-own-badge">Your thumbnail</span>
                       </div>
@@ -277,7 +306,9 @@ export default function SearchResultsPreview({ doc, onClose }) {
                       <div className="sr-result" key={item.title}>
                         <div
                           className="sr-thumb sr-thumb-fake"
-                          style={{ background: `linear-gradient(135deg, ${item.tone[0]}, ${item.tone[1]})` }}
+                          style={{
+                            background: `linear-gradient(135deg, ${item.tone[0]}, ${item.tone[1]})`,
+                          }}
                         >
                           <span className="sr-thumb-time">8:07</span>
                         </div>

@@ -29,7 +29,11 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 - Automatic fit-to-window scaling plus manual zoom from 25% to 400%.
 - Pixel-precise positioning with X / Y / W / H controls.
 - Drag, resize, and rotate layers directly on the canvas.
-- Hold `Shift` while rotating to snap to 15° steps.
+- Multi-selection and groups can be resized and rotated as one unit.
+- Hold `Shift` while resizing to keep proportions, or while rotating to snap to 15° steps.
+- Hold `Alt` while dragging to duplicate the selection in place.
+- Toggle a **grid**, **rule of thirds**, and **title-safe area** on the artboard. Overlays are canvas-only and never exported.
+- Pinch, `Ctrl` + wheel, or `Ctrl` + `+` / `-` to zoom from 25% to 400%; `Ctrl` + `0` resets.
 - Snapping to canvas edges, centers, and other layers, with visual guides.
 - Six quick placement actions: left, center, right, top, middle, bottom.
 - Drag and drop images straight onto the canvas.
@@ -61,18 +65,22 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 - Google Fonts loader with 80+ curated families, category filters, search, and support for custom family names.
 - Loaded fonts are persisted in the browser and restored automatically on the next visit.
 - Font size, weight (400–900), bold, italic, and uppercase.
-- Left, center, and right alignment.
+- Left, center, and right alignment, plus **top / middle / bottom** vertical alignment.
+- **Fit to box** sizes the text to its frame; **auto-fit** keeps it fitted while you type or resize the frame.
+- Double-click a headline on the canvas to edit it in place.
 - Line height, tracking, and text color.
+- Recent colors and a saved brand palette, available from every color field.
 - Text background plate with color, opacity, padding, and corner radius.
-- Outline with adjustable color and width.
-- Drop shadow with color, opacity, blur, and X / Y offset.
+- Outline and shadow **presets** for one-click looks, with full manual controls underneath.
 - Save text formatting as reusable style presets, with thumbnail previews and custom names.
+- Style manager to edit, rename, delete, export, and import styles as JSON.
 
 ### Images
 
 - Cover, fit, and stretch framing modes.
 - Non-destructive crop dialog with a draggable frame and Free, 1:1, 4:5, and 16:9 aspect ratios.
 - Rotate the image 90° left or right while cropping.
+- **Replace image** swaps the photo while keeping the frame, crop, radius, and filters.
 - **Fill canvas** resizes the frame to the full 1280 × 720 artboard in place.
 - Rounded corners.
 - Horizontal and vertical flip.
@@ -104,6 +112,7 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 
 - Every change is autosaved to IndexedDB in the current browser.
 - The last project is restored automatically when you reopen the app.
+- Google Fonts used by a restored or imported project are loaded automatically.
 - **New**, **Open**, and **Save** project actions live in the top bar.
 - Projects are portable `.json` files with embedded images, so a composition can be backed up or moved to another browser.
 - A small status indicator shows **Saving…**, **Saved**, or **Not saved**.
@@ -112,12 +121,16 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 
 - Layer list with thumbnails, visibility toggles, and z-order controls.
 - Shift-click or `Ctrl` / `Cmd`-click to select several layers at once.
+- Drag rows to reorder layers, and collapse groups to keep the list compact.
+- Arrow keys, `Home`, `End`, `Enter`, and `Space` navigate and select layers from the list.
+- Copy and paste layers with `Ctrl` / `Cmd` + `C` / `V`; pasting an image from the OS clipboard adds it to the canvas.
 - Lock a layer to prevent accidental moves and resizing.
 - Rename layers inline (double-click a layer name) or from the inspector.
-- Group badges show which layers belong together.
+- Group badges show which layers belong together; groups can be collapsed.
 - Bring to front, send to back, move up, move down, duplicate, and delete.
+- Deleting a layer or clearing the canvas shows a toast with an **Undo** action.
 - Grouped undo / redo, so a drag, slider adjustment, or typing session is a single history step.
-- Full keyboard workflow for power users.
+- Full keyboard workflow for power users, with a `?` shortcut reference.
 
 ### Export
 
@@ -132,16 +145,16 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 
 ## Tech stack
 
-| Layer | Choice |
-| --- | --- |
-| UI | React 19 |
-| Build tool | Vite 8 |
-| Icons | lucide-react |
-| Styling | Hand-written CSS with custom properties |
-| Export | Canvas 2D API |
-| State | Local React state + a small undo/redo store |
-| Autosave | IndexedDB (localStorage fallback) |
-| Backend | None |
+| Layer      | Choice                                      |
+| ---------- | ------------------------------------------- |
+| UI         | React 19                                    |
+| Build tool | Vite 8                                      |
+| Icons      | lucide-react                                |
+| Styling    | Hand-written CSS with custom properties     |
+| Export     | Canvas 2D API                               |
+| State      | Local React state + a small undo/redo store |
+| Autosave   | IndexedDB (localStorage fallback)           |
+| Backend    | None                                        |
 
 ## Getting started
 
@@ -170,6 +183,19 @@ npm run preview
 
 The optimized build is written to `dist/`.
 
+### Quality checks
+
+```bash
+npm run lint       # ESLint
+npm run format     # Prettier
+npm test           # Vitest unit tests
+npm run test:e2e   # Playwright end-to-end tests
+```
+
+The Playwright suite starts its own dev server on port 4173. If Chromium is installed in a
+non-standard location, point `PLAYWRIGHT_CHROMIUM_PATH` at the executable before running
+`npm run test:e2e`.
+
 ## Usage
 
 1. **Start with a background.** Upload an image, pick a solid color, or choose a gradient.
@@ -181,22 +207,34 @@ The optimized build is written to `dist/`.
 
 ## Keyboard shortcuts
 
-| Action | Shortcut |
-| --- | --- |
-| Undo | `Ctrl` / `Cmd` + `Z` |
-| Redo | `Ctrl` / `Cmd` + `Shift` + `Z` or `Ctrl` / `Cmd` + `Y` |
-| Export (PNG / JPG / WebP) | `Ctrl` / `Cmd` + `S` |
-| Save project (.json) | `Ctrl` / `Cmd` + `Shift` + `S` |
-| Open project (.json) | `Ctrl` / `Cmd` + `O` |
-| Select all layers | `Ctrl` / `Cmd` + `A` |
-| Group selection | `Ctrl` / `Cmd` + `G` |
-| Ungroup selection | `Ctrl` / `Cmd` + `Shift` + `G` |
-| Duplicate selected layer | `Ctrl` / `Cmd` + `D` |
-| Delete selected layer(s) | `Delete` or `Backspace` |
-| Nudge selected layer(s) | Arrow keys |
-| Nudge by 10 px | `Shift` + Arrow keys |
-| Add or remove from selection | `Shift` + click |
-| Deselect | `Esc` |
+| Action                         | Shortcut                                               |
+| ------------------------------ | ------------------------------------------------------ |
+| Undo                           | `Ctrl` / `Cmd` + `Z`                                   |
+| Redo                           | `Ctrl` / `Cmd` + `Shift` + `Z` or `Ctrl` / `Cmd` + `Y` |
+| Export (PNG / JPG / WebP)      | `Ctrl` / `Cmd` + `S`                                   |
+| Save project (.json)           | `Ctrl` / `Cmd` + `Shift` + `S`                         |
+| Open project (.json)           | `Ctrl` / `Cmd` + `O`                                   |
+| Select all layers              | `Ctrl` / `Cmd` + `A`                                   |
+| Group selection                | `Ctrl` / `Cmd` + `G`                                   |
+| Ungroup selection              | `Ctrl` / `Cmd` + `Shift` + `G`                         |
+| Duplicate selected layer       | `Ctrl` / `Cmd` + `D`                                   |
+| Copy selected layers           | `Ctrl` / `Cmd` + `C`                                   |
+| Paste layers / clipboard image | `Ctrl` / `Cmd` + `V`                                   |
+| Delete selected layer(s)       | `Delete` or `Backspace`                                |
+| Nudge selected layer(s)        | Arrow keys                                             |
+| Nudge by 10 px                 | `Shift` + Arrow keys                                   |
+| Add or remove from selection   | `Shift` + click                                        |
+| Duplicate while dragging       | `Alt` + drag                                           |
+| Keep proportions on resize     | `Shift` + resize                                       |
+| Snap rotation to 15°           | `Shift` + rotate                                       |
+| Edit text on the canvas        | Double-click a text layer                              |
+| Toggle YouTube preview         | `P`                                                    |
+| Open CTR check                 | `C`                                                    |
+| Eyedropper for active target   | `I`                                                    |
+| Zoom in / out                  | `Ctrl` / `Cmd` + `+` / `-`                             |
+| Reset zoom                     | `Ctrl` / `Cmd` + `0`                                   |
+| Keyboard shortcut reference    | `?`                                                    |
+| Deselect                       | `Esc`                                                  |
 
 ## Project structure
 
@@ -206,45 +244,67 @@ frame-thumbnail-studio/
 │   └── preview.png
 ├── src/
 │   ├── components/
-│   │   ├── CanvasStage.jsx    # Canvas rendering, drag, resize, rotate, marquee, snapping, preview
+│   │   ├── CanvasStage.jsx    # Canvas rendering, transforms, inline text, overlays, zoom
 │   │   ├── ColorPickerTool.jsx # Color panel with eyedropper overlay and magnifier
 │   │   ├── CropDialog.jsx     # Draggable crop frame, aspect ratios, 90° rotation
+│   │   ├── ErrorBoundary.jsx  # Crash screen with recovery actions
 │   │   ├── ExportDialog.jsx   # Format, size, quality, scope, and clipboard export
 │   │   ├── FontLoader.jsx     # Google Fonts browser, search, loading, and persistence
-│   │   ├── Inspector.jsx      # Text, image, multi-selection, and canvas property panels
-│   │   ├── LayersPanel.jsx    # Layer list, multi-select, lock, rename, ordering
+│   │   ├── HotkeysDialog.jsx  # Keyboard shortcut reference grouped by task (?)
+│   │   ├── Inspector.jsx      # Thin router for the inspector panels
+│   │   ├── inspector/         # Text, image, multi-selection, canvas, and layer controls
+│   │   ├── LayersPanel.jsx    # Layer list, drag sorting, groups, keyboard navigation
 │   │   ├── SearchResultsPreview.jsx # CTR check: mock search page and checklist
 │   │   ├── StickerLibrary.jsx # Built-in SVG sticker browser
-│   │   ├── TemplateLibrary.jsx # Saved layout templates and text style presets
-│   │   ├── TemplateNameDialog.jsx # Naming dialog for saved templates and styles
-│   │   ├── TextStyleDialog.jsx # Save/rename text style presets
+│   │   ├── TemplateLibrary.jsx # Saved layout templates
+│   │   ├── TemplateNameDialog.jsx # Naming dialog for saved templates
+│   │   ├── TextStyleDialog.jsx # Style manager: edit, rename, delete, import/export
 │   │   ├── TopBar.jsx         # Brand, projects, preview, history, export
 │   │   └── ui.jsx             # Reusable controls: sliders, color fields, switches
 │   ├── lib/
-│   │   ├── editor.js          # Layer model, stickers, crop math, fonts, presets, CSS helpers
+│   │   ├── colors.js          # Recent colors and saved brand palette
+│   │   ├── editor.js          # Layer model, stickers, crop math, fonts, presets
 │   │   ├── exportThumbnail.js # Canvas 2D renderer, formats, selection export, clipboard
 │   │   ├── eyedropper.jsx     # Eyedropper provider and pixel-sampling context
+│   │   ├── files.js           # Image reading, dimensions, and clipboard helpers
 │   │   ├── storage.js         # IndexedDB autosave, projects, styles, and templates
-│   │   └── useHistory.js      # Grouped undo/redo store
-│   ├── App.jsx                # Application state and keyboard shortcuts
+│   │   ├── useFocusTrap.js    # Dialog focus containment
+│   │   ├── useHistory.js      # Grouped undo/redo store
+│   │   ├── useHotkeys.js      # Global keyboard shortcuts
+│   │   ├── useLayerActions.js # Layer mutations: add, copy, group, align, replace
+│   │   ├── usePersistence.js  # Autosave and restore
+│   │   └── useTemplates.js    # Template lifecycle
+│   ├── App.jsx                # Application composition and state orchestration
 │   ├── main.jsx               # React entry point
 │   └── styles.css             # Dark minimalist UI
+├── tests/
+│   ├── unit/                  # Vitest unit tests
+│   └── e2e/                   # Playwright end-to-end tests
 ├── .gitignore
+├── .prettierignore
+├── .prettierrc.json
+├── eslint.config.js
 ├── index.html
 ├── LICENSE
 ├── package.json
 ├── package-lock.json
+├── playwright.config.js
 ├── README.md
-└── vite.config.js
+├── vite.config.js
+└── vitest.config.js
 ```
 
 ## Available scripts
 
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the Vite development server with HMR |
-| `npm run build` | Create a production build in `dist/` |
-| `npm run preview` | Preview the production build locally |
+| Command            | Description                                |
+| ------------------ | ------------------------------------------ |
+| `npm run dev`      | Start the Vite development server with HMR |
+| `npm run build`    | Create a production build in `dist/`       |
+| `npm run preview`  | Preview the production build locally       |
+| `npm run lint`     | Run ESLint over the project                |
+| `npm run format`   | Format the project with Prettier           |
+| `npm test`         | Run the Vitest unit tests                  |
+| `npm run test:e2e` | Run the Playwright end-to-end tests        |
 
 ## Privacy
 

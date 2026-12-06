@@ -22,7 +22,11 @@ export default class ErrorBoundary extends Component {
           <span className="modal-kicker">frame.</span>
           <h1>The editor hit an unexpected error</h1>
           <p>Your last autosave is still in this browser. Reload to keep working.</p>
-          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.location.reload()}
+          >
             Reload editor
           </button>
           <details>

@@ -56,10 +56,6 @@ function openDatabase() {
   return dbPromise;
 }
 
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function num(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
@@ -90,7 +86,12 @@ function normalizeLayer(layer) {
   if (layer.type === 'image') {
     const src = safeImageSrc(layer.src);
     if (!src) return null;
-    next = createImageLayer(src, num(layer.naturalW, CANVAS_W), num(layer.naturalH, CANVAS_H), layer);
+    next = createImageLayer(
+      src,
+      num(layer.naturalW, CANVAS_W),
+      num(layer.naturalH, CANVAS_H),
+      layer,
+    );
     next.crop = normalizeCrop(layer.crop);
     next.fit = ['cover', 'contain', 'fill'].includes(next.fit) ? next.fit : 'cover';
     next.naturalW = Math.max(1, num(next.naturalW, CANVAS_W));
@@ -111,6 +112,10 @@ function normalizeLayer(layer) {
     next.fontWeight = clamp(Math.round(num(next.fontWeight, 900) / 100) * 100, 100, 900);
     next.italic = Boolean(next.italic);
     next.align = ['left', 'center', 'right'].includes(next.align) ? next.align : 'center';
+    next.verticalAlign = ['top', 'middle', 'bottom'].includes(next.verticalAlign)
+      ? next.verticalAlign
+      : 'middle';
+    next.autoFit = Boolean(next.autoFit);
     next.color = hexToCss(next.color);
     next.lineHeight = clamp(num(next.lineHeight, 1.05), 0.5, 3);
     next.letterSpacing = clamp(num(next.letterSpacing, 0), -50, 100);
@@ -309,7 +314,7 @@ export async function loadTextStyles() {
   try {
     const raw = localStorage.getItem(LOCAL_STYLE_KEY);
     if (raw) return normalizeStyles(JSON.parse(raw));
-  } catch { }
+  } catch {}
   return [];
 }
 
@@ -351,7 +356,7 @@ export async function loadLayoutTemplates() {
   try {
     const raw = localStorage.getItem(LOCAL_TEMPLATE_KEY);
     if (raw) return normalizeTemplates(JSON.parse(raw));
-  } catch { }
+  } catch {}
   return [];
 }
 
@@ -380,9 +385,12 @@ export async function saveLayoutTemplates(templates) {
 export async function ensureAuxStores() {
   try {
     const db = await openDatabase();
-    if (!db.objectStoreNames.contains(STYLE_STORE) || !db.objectStoreNames.contains(TEMPLATE_STORE)) {
+    if (
+      !db.objectStoreNames.contains(STYLE_STORE) ||
+      !db.objectStoreNames.contains(TEMPLATE_STORE)
+    ) {
       // Need to reopen with version bump - but we can't easily do that.
       // For now just return; stores will be created on next upgrade.
     }
-  } catch { }
+  } catch {}
 }

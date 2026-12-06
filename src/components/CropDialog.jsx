@@ -247,7 +247,13 @@ export default function CropDialog({ layer, onApply, onCancel }) {
         if (event.target === event.currentTarget) onCancel();
       }}
     >
-      <div className="crop-dialog" role="dialog" aria-modal="true" aria-label="Crop image" ref={dialogRef}>
+      <div
+        className="crop-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Crop image"
+        ref={dialogRef}
+      >
         <div className="crop-head">
           <div className="crop-head-title">
             <span className="crop-head-icon">
@@ -342,11 +348,7 @@ export default function CropDialog({ layer, onApply, onCancel }) {
             <button type="button" className="btn btn-secondary" onClick={onCancel}>
               Cancel
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={apply}
-            >
+            <button type="button" className="btn btn-primary" onClick={apply}>
               <Check size={15} /> Apply crop
             </button>
           </div>

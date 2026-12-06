@@ -6,13 +6,7 @@ import { X } from 'lucide-react';
  * - anchorRef: live canvas element used to translate screen coords into canvas coords
  * - snapshotRef: offscreen 1280x720 canvas holding the rendered artwork (pixels source)
  */
-export default function ColorPickerTool({
-  isOpen,
-  onClose,
-  onPickColor,
-  anchorRef,
-  snapshotRef,
-}) {
+export default function ColorPickerTool({ isOpen, onClose, onPickColor, anchorRef, snapshotRef }) {
   const magnifyCanvasRef = useRef(null);
   const [pickedColor, setPickedColor] = useState(null);
   const [visible, setVisible] = useState(false);
@@ -69,11 +63,7 @@ export default function ColorPickerTool({
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, size, size);
     try {
-      ctx.drawImage(
-        canvas,
-        canvasX - crop, canvasY - crop, crop * 2, crop * 2,
-        0, 0, size, size
-      );
+      ctx.drawImage(canvas, canvasX - crop, canvasY - crop, crop * 2, crop * 2, 0, 0, size, size);
     } catch {
       return;
     }
@@ -81,8 +71,10 @@ export default function ColorPickerTool({
     ctx.lineWidth = 1;
     const c = size / 2;
     ctx.beginPath();
-    ctx.moveTo(c - 7, c); ctx.lineTo(c + 7, c);
-    ctx.moveTo(c, c - 7); ctx.lineTo(c, c + 7);
+    ctx.moveTo(c - 7, c);
+    ctx.lineTo(c + 7, c);
+    ctx.moveTo(c, c - 7);
+    ctx.lineTo(c, c + 7);
     ctx.stroke();
     ctx.strokeStyle = '#d7ff3e';
     ctx.lineWidth = 2;
@@ -160,7 +152,21 @@ export default function ColorPickerTool({
 
       <div className="eyedropper-hud">
         <span className="eyedropper-hud-title">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 22l1-1h3l9-9" /><path d="M3 21v-3l9-9" /><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4-.4a2.1 2.1 0 1 1 3 3l-3.8 3.6a2.1 2.1 0 1 1-3-3l.4-.4Z" /></svg>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M2 22l1-1h3l9-9" />
+            <path d="M3 21v-3l9-9" />
+            <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4-.4a2.1 2.1 0 1 1 3 3l-3.8 3.6a2.1 2.1 0 1 1-3-3l.4-.4Z" />
+          </svg>
           Eyedropper
         </span>
 

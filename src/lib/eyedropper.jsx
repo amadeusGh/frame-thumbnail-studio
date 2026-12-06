@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { CANVAS_H, CANVAS_W } from './editor';
 import { renderThumbnail } from './exportThumbnail';
 
+/* eslint-disable react-refresh/only-export-components */
+
 const EyedropperContext = createContext(null);
 
 export function EyedropperProvider({ children }) {

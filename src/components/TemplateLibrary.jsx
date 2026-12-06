@@ -37,7 +37,10 @@ export default function TemplateLibrary({
   };
 
   return (
-    <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
       <section
         className="template-dialog"
         role="dialog"
@@ -50,7 +53,13 @@ export default function TemplateLibrary({
             <span className="modal-kicker">Templates</span>
             <h2>Layout templates</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>
@@ -91,8 +100,16 @@ export default function TemplateLibrary({
                     <button
                       type="button"
                       className={`icon-btn template-delete ${confirmDeleteId === template.id ? 'is-confirm' : ''}`}
-                      title={confirmDeleteId === template.id ? 'Click again to delete' : 'Delete template'}
-                      aria-label={confirmDeleteId === template.id ? 'Confirm delete template' : 'Delete template'}
+                      title={
+                        confirmDeleteId === template.id
+                          ? 'Click again to delete'
+                          : 'Delete template'
+                      }
+                      aria-label={
+                        confirmDeleteId === template.id
+                          ? 'Confirm delete template'
+                          : 'Delete template'
+                      }
                       onClick={(event) => {
                         event.stopPropagation();
                         requestDelete(template.id);
@@ -105,11 +122,7 @@ export default function TemplateLibrary({
               </article>
             ))
           )}
-          <button
-            type="button"
-            className="template-card template-new"
-            onClick={onSaveAsTemplate}
-          >
+          <button type="button" className="template-card template-new" onClick={onSaveAsTemplate}>
             <div className="template-preview">
               <div className="template-new-icon">
                 <Plus size={28} />

@@ -18,6 +18,64 @@ export const FONTS = [
 
 export const FONT_WEIGHTS = [400, 500, 600, 700, 800, 900];
 
+export const VERTICAL_ALIGNMENTS = ['top', 'middle', 'bottom'];
+
+export const STROKE_PRESETS = [
+  { name: 'None', patch: { strokeEnabled: false } },
+  { name: 'Thin', patch: { strokeEnabled: true, strokeColor: '#000000', strokeWidth: 2 } },
+  { name: 'Bold', patch: { strokeEnabled: true, strokeColor: '#000000', strokeWidth: 6 } },
+  { name: 'White', patch: { strokeEnabled: true, strokeColor: '#ffffff', strokeWidth: 4 } },
+  { name: 'Accent', patch: { strokeEnabled: true, strokeColor: '#d7ff3e', strokeWidth: 5 } },
+];
+
+export const SHADOW_PRESETS = [
+  { name: 'None', patch: { shadowEnabled: false } },
+  {
+    name: 'Soft',
+    patch: {
+      shadowEnabled: true,
+      shadowColor: '#000000',
+      shadowOpacity: 0.45,
+      shadowBlur: 24,
+      shadowX: 0,
+      shadowY: 8,
+    },
+  },
+  {
+    name: 'Hard',
+    patch: {
+      shadowEnabled: true,
+      shadowColor: '#000000',
+      shadowOpacity: 0.85,
+      shadowBlur: 0,
+      shadowX: 6,
+      shadowY: 6,
+    },
+  },
+  {
+    name: 'Glow',
+    patch: {
+      shadowEnabled: true,
+      shadowColor: '#d7ff3e',
+      shadowOpacity: 0.8,
+      shadowBlur: 26,
+      shadowX: 0,
+      shadowY: 0,
+    },
+  },
+  {
+    name: 'Lift',
+    patch: {
+      shadowEnabled: true,
+      shadowColor: '#000000',
+      shadowOpacity: 0.55,
+      shadowBlur: 40,
+      shadowX: 0,
+      shadowY: 18,
+    },
+  },
+];
+
 export const DEFAULT_FILTERS = {
   brightness: 100,
   contrast: 100,
@@ -255,7 +313,9 @@ export function imagePlacement(layer) {
 }
 
 export function hexToRgb(hex) {
-  let value = String(hex || '#000000').replace('#', '').trim();
+  let value = String(hex || '#000000')
+    .replace('#', '')
+    .trim();
   if (value.length === 3) {
     value = value
       .split('')
@@ -280,7 +340,9 @@ export function withAlpha(hex, alpha = 1) {
  * and canvas APIs. Invalid values fall back to black.
  */
 export function hexToCss(hex) {
-  let value = String(hex || '').trim().replace(/^#/, '');
+  let value = String(hex || '')
+    .trim()
+    .replace(/^#/, '');
   if (/^[0-9a-f]{3}$/i.test(value)) {
     value = value
       .split('')
@@ -299,7 +361,11 @@ export function normalizeBackground(input) {
   bg.color = hexToCss(bg.color);
   bg.from = hexToCss(bg.from);
   bg.to = hexToCss(bg.to);
-  bg.angle = clamp(Number.isFinite(Number(bg.angle)) ? Number(bg.angle) : DEFAULT_BACKGROUND.angle, 0, 360);
+  bg.angle = clamp(
+    Number.isFinite(Number(bg.angle)) ? Number(bg.angle) : DEFAULT_BACKGROUND.angle,
+    0,
+    360,
+  );
   return bg;
 }
 
@@ -325,8 +391,156 @@ export function textShadowCss(layer) {
   if (!layer.shadowEnabled) return 'none';
   return `${layer.shadowX || 0}px ${layer.shadowY || 0}px ${layer.shadowBlur || 0}px ${withAlpha(
     layer.shadowColor,
-    layer.shadowOpacity
+    layer.shadowOpacity,
   )}`;
+}
+
+let measureCanvas = null;
+
+function getMeasureContext() {
+  if (typeof document === 'undefined') return null;
+  if (!measureCanvas) measureCanvas = document.createElement('canvas');
+  return measureCanvas.getContext('2d');
+}
+
+function textFont(layer, size) {
+  return `${layer.italic ? 'italic ' : ''}${layer.fontWeight || 400} ${size}px "${layer.fontFamily || 'sans-serif'}", sans-serif`;
+}
+
+function lineWidth(ctx, line, spacing) {
+  const extra = Math.max(0, line.length - 1) * spacing;
+  return ctx.measureText(line).width + extra;
+}
+
+/** Word-wraps text for measuring/auto-fitting, mirroring the canvas renderer. */
+export function wrapTextForFit(ctx, text, maxWidth, spacing = 0) {
+  const lines = [];
+  const paragraphs = String(text || '').split('\n');
+  for (const paragraph of paragraphs) {
+    if (paragraph === '') {
+      lines.push('');
+      continue;
+    }
+    const words = paragraph.split(' ').filter(Boolean);
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (!current || lineWidth(ctx, candidate, spacing) <= maxWidth) {
+        if (!current && lineWidth(ctx, word, spacing) > maxWidth) {
+          let chunk = '';
+          for (const char of word) {
+            if (chunk && lineWidth(ctx, chunk + char, spacing) > maxWidth) {
+              lines.push(chunk);
+              chunk = char;
+            } else {
+              chunk += char;
+            }
+          }
+          current = chunk;
+        } else {
+          current = candidate;
+        }
+      } else {
+        lines.push(current);
+        if (lineWidth(ctx, word, spacing) > maxWidth) {
+          let chunk = '';
+          for (const char of word) {
+            if (chunk && lineWidth(ctx, chunk + char, spacing) > maxWidth) {
+              lines.push(chunk);
+              chunk = char;
+            } else {
+              chunk += char;
+            }
+          }
+          current = chunk;
+        } else {
+          current = word;
+        }
+      }
+    }
+    lines.push(current);
+  }
+  return lines.length ? lines : [''];
+}
+
+/**
+ * Finds the largest font size at which the text still fits inside its layer
+ * box (accounting for background padding and stroke). Used by the “Fit to box”
+ * action and by the optional auto-fit mode.
+ */
+export function fitTextFontSize(layer, options = {}) {
+  if (!layer || layer.type !== 'text') return layer?.fontSize || 92;
+  const ctx = getMeasureContext();
+  const fallback = clamp(Number(layer.fontSize) || 92, 8, 400);
+  if (!ctx) return fallback;
+
+  const padding = layer.bgEnabled
+    ? Math.max(0, Math.min(layer.bgPadding || 0, layer.w / 2 - 1, layer.h / 2 - 1))
+    : 0;
+  const stroke = layer.strokeEnabled ? layer.strokeWidth || 0 : 0;
+  const maxWidth = Math.max(1, layer.w - padding * 2 - stroke);
+  const maxHeight = Math.max(1, layer.h - padding * 2 - stroke);
+  const text = layer.uppercase ? String(layer.text || '').toUpperCase() : String(layer.text || '');
+  const spacing = Number(layer.letterSpacing) || 0;
+  const lineHeight = Number(layer.lineHeight) || 1;
+
+  const fits = (size) => {
+    ctx.font = textFont(layer, size);
+    const lines = wrapTextForFit(ctx, text, maxWidth, spacing);
+    const widest = Math.max(0, ...lines.map((line) => lineWidth(ctx, line, spacing)));
+    const height = lines.length * size * lineHeight;
+    return widest <= maxWidth + 0.5 && height <= maxHeight + 0.5;
+  };
+
+  let low = options.min ?? 8;
+  let high = options.max ?? Math.min(400, Math.max(low, layer.h * 1.5));
+  if (!fits(low)) return low;
+  if (fits(high)) return Math.round(high);
+
+  for (let i = 0; i < 18; i += 1) {
+    const mid = (low + high) / 2;
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  return Math.max(8, Math.round(low));
+}
+
+/** CSS `align-items` value for the vertical text alignment of a layer. */
+export function verticalAlignItems(layer) {
+  const value = layer?.verticalAlign;
+  if (value === 'top') return 'flex-start';
+  if (value === 'bottom') return 'flex-end';
+  return 'center';
+}
+
+/** Deep-copies a layer so clipboard/paste and duplicate never share objects. */
+export function cloneLayer(layer, overrides = {}) {
+  if (!layer) return null;
+  return {
+    ...layer,
+    ...overrides,
+    id: overrides.id || uid(),
+    filters: layer.filters ? { ...layer.filters } : undefined,
+    crop: layer.crop ? { ...layer.crop } : undefined,
+    groupId: overrides.groupId !== undefined ? overrides.groupId : layer.groupId,
+  };
+}
+
+/** Duplicates a set of layers, remapping group ids so copies form their own group. */
+export function cloneLayers(layers, { offset = 28, groupRemap = true } = {}) {
+  const groupMap = new Map();
+  if (groupRemap) {
+    for (const layer of layers) {
+      if (layer.groupId && !groupMap.has(layer.groupId)) groupMap.set(layer.groupId, uid());
+    }
+  }
+  return layers.map((layer) =>
+    cloneLayer(layer, {
+      x: layer.x + offset,
+      y: layer.y + offset,
+      groupId: layer.groupId ? groupMap.get(layer.groupId) || null : null,
+    }),
+  );
 }
 
 export function layerLabel(layer) {
@@ -382,6 +596,8 @@ export function createTextLayer(overrides = {}) {
     fontWeight: 900,
     italic: false,
     align: 'center',
+    verticalAlign: 'middle',
+    autoFit: false,
     color: '#ffffff',
     lineHeight: 1.05,
     letterSpacing: -1,
@@ -447,6 +663,7 @@ export const DEFAULT_TEXT_STYLE = {
   fontWeight: 900,
   italic: false,
   align: 'center',
+  verticalAlign: 'middle',
   color: '#ffffff',
   lineHeight: 1.05,
   letterSpacing: -1,
@@ -486,9 +703,7 @@ export function pickTextStyle(source = {}) {
 }
 
 function styleString(value, fallback, maxLength = 80) {
-  return typeof value === 'string' && value.trim()
-    ? value.trim().slice(0, maxLength)
-    : fallback;
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, maxLength) : fallback;
 }
 
 function styleNumber(value, fallback, min, max) {
@@ -509,7 +724,8 @@ export function normalizeTextStyle(input) {
   const style = pickTextStyle(input);
   const base = DEFAULT_TEXT_STYLE;
   const align = ['left', 'center', 'right'].includes(style.align) ? style.align : base.align;
-  const fontWeight = Math.round(styleNumber(style.fontWeight, base.fontWeight, 100, 900) / 100) * 100;
+  const fontWeight =
+    Math.round(styleNumber(style.fontWeight, base.fontWeight, 100, 900) / 100) * 100;
 
   return {
     id: styleString(input.id, uid(), 120),
@@ -519,6 +735,9 @@ export function normalizeTextStyle(input) {
     fontWeight: clamp(fontWeight, 100, 900),
     italic: styleBoolean(style.italic, base.italic),
     align,
+    verticalAlign: VERTICAL_ALIGNMENTS.includes(style.verticalAlign)
+      ? style.verticalAlign
+      : base.verticalAlign,
     color: hexToCss(style.color || base.color),
     lineHeight: styleNumber(style.lineHeight, base.lineHeight, 0.5, 3),
     letterSpacing: styleNumber(style.letterSpacing, base.letterSpacing, -50, 100),

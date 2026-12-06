@@ -130,14 +130,29 @@ export default function TextStyleDialog({
   };
 
   return (
-    <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="style-dialog" role="dialog" aria-modal="true" aria-label="Text style" ref={dialogRef}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <section
+        className="style-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Text style"
+        ref={dialogRef}
+      >
         <header className="modal-head">
           <div>
             <span className="modal-kicker">Text Style</span>
             <h2>{isEditing ? 'Edit Style' : 'Save as Style'}</h2>
           </div>
-          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>
@@ -155,7 +170,11 @@ export default function TextStyleDialog({
             />
           </label>
 
-          {error ? <div className="dialog-error" role="alert">{error}</div> : null}
+          {error ? (
+            <div className="dialog-error" role="alert">
+              {error}
+            </div>
+          ) : null}
 
           <div className="style-actions">
             <button type="button" className="btn btn-primary" onClick={handleSave}>
@@ -167,7 +186,11 @@ export default function TextStyleDialog({
                 <button type="button" className="btn btn-secondary" onClick={startNew}>
                   <Plus size={14} /> New
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={() => handleExport(existingStyle)}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleExport(existingStyle)}
+                >
                   <Download size={14} /> Export JSON
                 </button>
               </>
@@ -218,8 +241,14 @@ export default function TextStyleDialog({
                       <button
                         type="button"
                         className={`chip-delete ${confirmDeleteId === style.id ? 'is-confirm' : ''}`}
-                        title={confirmDeleteId === style.id ? 'Click again to delete' : 'Delete style'}
-                        aria-label={confirmDeleteId === style.id ? 'Confirm delete style' : `Delete ${style.name}`}
+                        title={
+                          confirmDeleteId === style.id ? 'Click again to delete' : 'Delete style'
+                        }
+                        aria-label={
+                          confirmDeleteId === style.id
+                            ? 'Confirm delete style'
+                            : `Delete ${style.name}`
+                        }
                         onClick={() => handleDelete(style.id)}
                       >
                         {confirmDeleteId === style.id ? <Check size={10} /> : <Trash2 size={10} />}

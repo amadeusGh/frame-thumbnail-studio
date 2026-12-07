@@ -14,14 +14,22 @@ import {
 
 const STYLE_STORE = 'textStyles';
 const TEMPLATE_STORE = 'layoutTemplates';
+const PROJECT_STORE = 'projects';
 const LOCAL_STYLE_KEY = 'frame.styles.v1';
 const LOCAL_TEMPLATE_KEY = 'frame.templates.v1';
+const LOCAL_PROJECT_KEY = 'frame.projects.v1';
 
 const DB_NAME = 'frame-thumbnail-studio';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = 'documents';
 const CURRENT_KEY = 'current';
+const BACKUP_KEY = 'backup';
 const LOCAL_KEY = 'frame.doc.v1';
+const LOCAL_BACKUP_KEY = 'frame.doc.backup.v1';
+
+// The rolling backup is refreshed at most once per interval so it stays a
+// genuinely earlier version instead of mirroring the latest autosave.
+export const BACKUP_INTERVAL_MS = 2 * 60 * 1000;
 
 let dbPromise = null;
 
@@ -45,9 +53,22 @@ function openDatabase() {
             db.createObjectStore(TEMPLATE_STORE);
           }
         }
+        if (event.oldVersion < 3 && !db.objectStoreNames.contains(PROJECT_STORE)) {
+          db.createObjectStore(PROJECT_STORE);
+        }
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // Let a newer version of the app upgrade the schema without being
+        // blocked forever by an idle tab.
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
       request.onerror = () => reject(request.error || new Error('Could not open storage'));
+      request.onblocked = () => reject(new Error('Storage upgrade is blocked by another tab'));
     }).catch((error) => {
       dbPromise = null;
       throw error;
@@ -198,6 +219,44 @@ function normalizeTemplates(input) {
   return Array.isArray(input) ? input.map(normalizeTemplate).filter(Boolean) : [];
 }
 
+/** A saved project snapshot: a name, a normalized document and a small thumb. */
+export function normalizeProject(input) {
+  if (!input || typeof input !== 'object') return null;
+  const doc = normalizeDoc(input.doc);
+  if (!doc) return null;
+  const name =
+    typeof input.name === 'string' && input.name.trim()
+      ? input.name.trim().slice(0, 60)
+      : 'Untitled project';
+  const updatedAt = Number(input.updatedAt);
+  const createdAt = Number(input.createdAt);
+  return {
+    id: typeof input.id === 'string' && input.id ? input.id : uid(),
+    name,
+    doc,
+    thumb: typeof input.thumb === 'string' && /^data:image\//i.test(input.thumb) ? input.thumb : '',
+    createdAt: Number.isFinite(createdAt)
+      ? createdAt
+      : Number.isFinite(updatedAt)
+        ? updatedAt
+        : Date.now(),
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+  };
+}
+
+export function sortProjects(projects) {
+  return [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function shouldRefreshBackup(current, backup, savedAt, force) {
+  if (!current || !current.doc) return false;
+  if (force) return true;
+  if (!backup || !backup.doc) return true;
+  const sourceAt = Number(backup.sourceSavedAt ?? backup.savedAt);
+  if (!Number.isFinite(sourceAt)) return true;
+  return savedAt - sourceAt >= BACKUP_INTERVAL_MS;
+}
+
 export async function loadStoredDoc() {
   try {
     const db = await openDatabase();
@@ -229,13 +288,96 @@ export async function loadStoredDoc() {
   return null;
 }
 
-export async function saveStoredDoc(doc) {
+export async function loadStoredBackup() {
+  try {
+    const db = await openDatabase();
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const request = tx.objectStore(STORE).get(BACKUP_KEY);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error);
+    });
+    if (record && record.doc) {
+      const doc = normalizeDoc(record.doc);
+      if (doc) {
+        return {
+          doc,
+          savedAt: record.savedAt || null,
+          backedUpAt: record.backedUpAt || null,
+        };
+      }
+    }
+  } catch {
+    /* fall through to localStorage */
+  }
+
+  try {
+    const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const doc = normalizeDoc(parsed.doc || parsed);
+      if (doc) {
+        return {
+          doc,
+          savedAt: parsed.savedAt || null,
+          backedUpAt: parsed.backedUpAt || null,
+        };
+      }
+    }
+  } catch {
+    /* ignore broken local storage */
+  }
+
+  return null;
+}
+
+export async function saveStoredDoc(doc, options = {}) {
   const payload = { doc, savedAt: Date.now() };
   try {
     const db = await openDatabase();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(payload, CURRENT_KEY);
+      const store = tx.objectStore(STORE);
+      let current = null;
+      let backup = null;
+      let pending = 2;
+
+      const commit = () => {
+        pending -= 1;
+        if (pending > 0) return;
+        if (
+          current &&
+          current.doc &&
+          shouldRefreshBackup(current, backup, payload.savedAt, options.forceBackup)
+        ) {
+          const sourceAt = current.savedAt || payload.savedAt;
+          store.put(
+            {
+              doc: current.doc,
+              savedAt: sourceAt,
+              sourceSavedAt: sourceAt,
+              backedUpAt: payload.savedAt,
+            },
+            BACKUP_KEY,
+          );
+        }
+        store.put(payload, CURRENT_KEY);
+      };
+
+      const currentRequest = store.get(CURRENT_KEY);
+      currentRequest.onsuccess = () => {
+        current = currentRequest.result || null;
+        commit();
+      };
+      currentRequest.onerror = () => reject(currentRequest.error);
+
+      const backupRequest = store.get(BACKUP_KEY);
+      backupRequest.onsuccess = () => {
+        backup = backupRequest.result || null;
+        commit();
+      };
+      backupRequest.onerror = () => reject(backupRequest.error);
+
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -243,6 +385,32 @@ export async function saveStoredDoc(doc) {
     return true;
   } catch {
     try {
+      let current = null;
+      let backup = null;
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY);
+        if (raw) current = JSON.parse(raw);
+      } catch {}
+      try {
+        const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+        if (raw) backup = JSON.parse(raw);
+      } catch {}
+      if (
+        current &&
+        current.doc &&
+        shouldRefreshBackup(current, backup, payload.savedAt, options.forceBackup)
+      ) {
+        const sourceAt = current.savedAt || payload.savedAt;
+        localStorage.setItem(
+          LOCAL_BACKUP_KEY,
+          JSON.stringify({
+            doc: current.doc,
+            savedAt: sourceAt,
+            sourceSavedAt: sourceAt,
+            backedUpAt: payload.savedAt,
+          }),
+        );
+      }
       localStorage.setItem(LOCAL_KEY, JSON.stringify(payload));
       return true;
     } catch {
@@ -257,6 +425,7 @@ export async function clearStoredDoc() {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).delete(CURRENT_KEY);
+      tx.objectStore(STORE).delete(BACKUP_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -265,8 +434,89 @@ export async function clearStoredDoc() {
   }
   try {
     localStorage.removeItem(LOCAL_KEY);
+    localStorage.removeItem(LOCAL_BACKUP_KEY);
   } catch {
     /* ignore */
+  }
+}
+
+// Saved project snapshots
+function readLocalProjects() {
+  try {
+    const raw = localStorage.getItem(LOCAL_PROJECT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalProjects(projects) {
+  localStorage.setItem(LOCAL_PROJECT_KEY, JSON.stringify(projects));
+}
+
+export async function loadProjects() {
+  try {
+    const db = await openDatabase();
+    const records = await new Promise((resolve, reject) => {
+      const tx = db.transaction(PROJECT_STORE, 'readonly');
+      const request = tx.objectStore(PROJECT_STORE).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+    return sortProjects(records.map(normalizeProject).filter(Boolean));
+  } catch {
+    /* fall through to localStorage */
+  }
+  return sortProjects(readLocalProjects().map(normalizeProject).filter(Boolean));
+}
+
+export async function saveProjectRecord(project) {
+  const normalized = normalizeProject(project);
+  if (!normalized) return null;
+  try {
+    const db = await openDatabase();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PROJECT_STORE, 'readwrite');
+      tx.objectStore(PROJECT_STORE).put(normalized, normalized.id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    return normalized;
+  } catch {
+    try {
+      const projects = readLocalProjects();
+      const index = projects.findIndex((item) => item && item.id === normalized.id);
+      if (index >= 0) projects[index] = normalized;
+      else projects.push(normalized);
+      writeLocalProjects(projects);
+      return normalized;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export async function deleteProjectRecord(id) {
+  try {
+    const db = await openDatabase();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PROJECT_STORE, 'readwrite');
+      tx.objectStore(PROJECT_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    return true;
+  } catch {
+    try {
+      writeLocalProjects(readLocalProjects().filter((item) => item && item.id !== id));
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

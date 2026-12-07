@@ -1,4 +1,5 @@
 import {
+  Archive,
   Download,
   Eye,
   EyeOff,
@@ -37,6 +38,7 @@ export default function TopBar({
   onNewProject,
   onOpenProject,
   onSaveProject,
+  onProjects,
   onTemplates,
   saveState,
   preview,
@@ -91,6 +93,15 @@ export default function TopBar({
             onClick={onSaveProject}
           >
             <Save size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Projects and backups"
+            aria-label="Projects"
+            onClick={onProjects}
+          >
+            <Archive size={15} />
           </button>
           <button
             type="button"

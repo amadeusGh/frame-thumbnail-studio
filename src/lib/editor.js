@@ -575,6 +575,18 @@ export function selectionBounds(layers) {
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
+/** Rounds a selection to the exact pixel area used by the export renderer. */
+export function selectionArea(layers) {
+  const bounds = selectionBounds(layers);
+  if (!bounds) return null;
+  return {
+    x: Math.floor(bounds.x),
+    y: Math.floor(bounds.y),
+    w: Math.max(1, Math.ceil(bounds.x + bounds.w) - Math.floor(bounds.x)),
+    h: Math.max(1, Math.ceil(bounds.y + bounds.h) - Math.floor(bounds.y)),
+  };
+}
+
 export function createTextLayer(overrides = {}) {
   return {
     id: uid(),

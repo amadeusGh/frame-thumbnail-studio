@@ -4,9 +4,29 @@ import {
   hexToCss,
   imageFilterCss,
   imagePlacement,
-  selectionBounds,
+  selectionArea,
   withAlpha,
 } from './editor';
+
+const INVALID_FILE_CHARS = /[\\/:*?"<>|]+/g;
+
+export function defaultExportName(date = new Date()) {
+  const day = Number.isNaN(date.getTime()) ? new Date() : date;
+  return `frame-thumbnail-${day.toISOString().slice(0, 10)}`;
+}
+
+/** Sanitizes a user-entered download name and forces the chosen extension. */
+export function normalizeExportFileName(input, format) {
+  const ext = format === 'jpg' || format === 'jpeg' ? 'jpg' : format === 'webp' ? 'webp' : 'png';
+  const base = String(input || '')
+    .replace(/\.(png|jpe?g|webp)$/i, '')
+    .replace(INVALID_FILE_CHARS, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s-]+|[.\s-]+$/g, '')
+    .trim()
+    .slice(0, 90);
+  return `${base || defaultExportName()}.${ext}`;
+}
 
 const IMAGE_CACHE_LIMIT = 48;
 const imageCache = new Map();
@@ -325,15 +345,12 @@ export async function renderThumbnail(doc, options = {}) {
   }
   const selectedOnly = Boolean(wantsSelection && selectedIds.size);
   const layers = selectedOnly ? visibleSelected : doc.layers.filter((layer) => !layer.hidden);
-  const bounds = selectedOnly ? selectionBounds(layers) : null;
-  const area = bounds
-    ? {
-        x: Math.floor(bounds.x),
-        y: Math.floor(bounds.y),
-        w: Math.max(1, Math.ceil(bounds.x + bounds.w) - Math.floor(bounds.x)),
-        h: Math.max(1, Math.ceil(bounds.y + bounds.h) - Math.floor(bounds.y)),
-      }
-    : { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H };
+  const area = (selectedOnly && selectionArea(layers)) || {
+    x: 0,
+    y: 0,
+    w: CANVAS_W,
+    h: CANVAS_H,
+  };
 
   await ensureFonts(layers);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -348,9 +365,18 @@ export async function renderThumbnail(doc, options = {}) {
 
   if (!selectedOnly) {
     drawBackground(ctx, doc.background);
-  } else if (format === 'jpg') {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(area.x, area.y, area.w, area.h);
+  } else {
+    // Selections can sit on top of transparency. JPEG cannot store an alpha
+    // channel, so it gets an opaque fill (white unless the user chooses otherwise).
+    const background = options.background;
+    let fill = null;
+    if (background?.mode === 'custom') fill = hexToCss(background.color || '#ffffff');
+    else if (background?.mode === 'white') fill = '#ffffff';
+    else if (!background && format === 'jpg') fill = '#ffffff';
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+    }
   }
 
   const images = new Map();
@@ -398,7 +424,8 @@ export async function downloadThumbnail(doc, options = {}) {
   link.href = url;
   const suffix = options.selectedOnly ? 'selection' : 'thumbnail';
   const scaleSuffix = options.scale === 2 ? '@2x' : '';
-  link.download = `frame-${suffix}${scaleSuffix}-${new Date().toISOString().slice(0, 10)}.${format}`;
+  const fallback = `frame-${suffix}${scaleSuffix}-${new Date().toISOString().slice(0, 10)}`;
+  link.download = normalizeExportFileName(options.fileName || fallback, format);
   document.body.appendChild(link);
   link.click();
   link.remove();

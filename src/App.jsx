@@ -11,12 +11,14 @@ import TemplateNameDialog from './components/TemplateNameDialog';
 import SearchResultsPreview from './components/SearchResultsPreview';
 import ConfirmDialog from './components/ConfirmDialog';
 import HotkeysDialog from './components/HotkeysDialog';
+import ProjectsDialog from './components/ProjectsDialog';
 import { useHistory } from './lib/useHistory';
 import { useLayerActions } from './lib/useLayerActions';
 import { useTemplates } from './lib/useTemplates';
 import { usePersistence } from './lib/usePersistence';
+import { useProjects } from './lib/useProjects';
 import { useHotkeys } from './lib/useHotkeys';
-import { initialDoc } from './lib/editor';
+import { initialDoc, selectionArea } from './lib/editor';
 import { copyThumbnail, downloadThumbnail } from './lib/exportThumbnail';
 import { useEyedropper } from './lib/eyedropper';
 import { ensureFontsForDoc } from './components/FontLoader';
@@ -51,6 +53,8 @@ export default function App() {
   const [searchPreviewOpen, setSearchPreviewOpen] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
   const [zoom, setZoom] = useState(1);
 
   const toastTimer = useRef(null);
@@ -207,7 +211,7 @@ export default function App() {
     setTemplateNameDialog,
   });
 
-  const { saveState, setSaveState } = usePersistence({
+  const { saveState, setSaveState, autosavedAt, backup, refreshBackup } = usePersistence({
     doc,
     docRef,
     replace,
@@ -215,12 +219,23 @@ export default function App() {
     notify,
   });
 
+  const projects = useProjects({ notify });
+  const {
+    saveAs: saveProjectAs,
+    rename: renameProject,
+    duplicate: duplicateProject,
+    remove: removeProject,
+  } = projects;
+
   const selectedLayers = doc.layers.filter((layer) => selectedIds.includes(layer.id));
   const selectedLayer = selectedLayers.length === 1 ? selectedLayers[0] : null;
   const cropLayer =
     doc.layers.find((layer) => layer.id === cropLayerId && layer.type === 'image') || null;
   const visibleSelectedIds = selectedIds.filter((id) =>
     doc.layers.some((layer) => layer.id === id && !layer.hidden),
+  );
+  const selectionSize = selectionArea(
+    doc.layers.filter((layer) => selectedIds.includes(layer.id) && !layer.hidden),
   );
 
   // Keep selection valid after undo/redo or a project import removes layers.
@@ -348,7 +363,7 @@ export default function App() {
       setCopying(true);
       try {
         await copyThumbnail(docRef.current, { ...options, selectedIds });
-        notify('PNG copied to clipboard');
+        notify(options.selectedOnly ? 'Selection copied as PNG' : 'PNG copied to clipboard');
         setExportDialogOpen(false);
       } catch (error) {
         console.error('Copy error:', error);
@@ -373,35 +388,35 @@ export default function App() {
     notify('Canvas cleared', { label: 'Undo', onClick: undo });
   }, [clearSelection, notify, reset, undo]);
 
-  const handleNewProject = useCallback(() => {
-    const next = initialDoc();
-    reset(next);
-    clearSelection();
-    setCropLayerId(null);
-    setSaveState('saving');
-    saveStoredDoc(next).then((ok) => setSaveState(ok ? 'saved' : 'error'));
-    notify('New project — undo to restore the previous one', { label: 'Undo', onClick: undo });
-  }, [clearSelection, notify, reset, setSaveState, undo]);
-
-  const handleOpenProject = useCallback(() => {
-    projectInputRef.current?.click();
-  }, []);
-
-  const applyProject = useCallback(
-    (next) => {
+  const applyDoc = useCallback(
+    (next, { message, forceBackup = true } = {}) => {
       reset(next);
       ensureFontsForDoc(next);
       clearSelection();
       setCropLayerId(null);
       setSaveState('saving');
-      saveStoredDoc(next).then((ok) => setSaveState(ok ? 'saved' : 'error'));
-      notify('Project opened — undo to restore the previous work', {
+      const saved = saveStoredDoc(next, { forceBackup }).then((ok) => {
+        setSaveState(ok ? 'saved' : 'error');
+        return ok;
+      });
+      notify(message || 'Project opened — undo to restore the previous work', {
         label: 'Undo',
         onClick: undo,
       });
+      return saved;
     },
     [clearSelection, notify, reset, setSaveState, undo],
   );
+
+  const handleNewProject = useCallback(() => {
+    applyDoc(initialDoc(), {
+      message: 'New project — undo to restore the previous one',
+    });
+  }, [applyDoc]);
+
+  const handleOpenProject = useCallback(() => {
+    projectInputRef.current?.click();
+  }, []);
 
   const handleProjectFile = useCallback(
     async (event) => {
@@ -420,22 +435,89 @@ export default function App() {
             title: 'Open another project?',
             message: `“${file.name}” replaces the current composition. You can undo afterwards, but saving a project file is safer.`,
             confirmLabel: 'Open project',
-            onConfirm: () => applyProject(next),
+            onConfirm: () =>
+              applyDoc(next, { message: `Opened “${file.name}” — undo to restore previous work` }),
           });
           return;
         }
-        applyProject(next);
+        applyDoc(next, { message: `Opened “${file.name}” — undo to restore previous work` });
       } catch {
         notify('Could not open project');
       }
     },
-    [applyProject, notify],
+    [applyDoc, notify],
   );
 
   const handleSaveProject = useCallback(() => {
     downloadProject(docRef.current);
     notify('Project file saved');
   }, [notify]);
+
+  const openProjects = useCallback(() => {
+    setProjectsOpen(true);
+    refreshBackup();
+  }, [refreshBackup]);
+
+  const handleSaveProjectAs = useCallback(
+    async (name) => {
+      setSavingProject(true);
+      try {
+        return await saveProjectAs(name, docRef.current);
+      } finally {
+        setSavingProject(false);
+      }
+    },
+    [saveProjectAs],
+  );
+
+  const handleOpenSavedProject = useCallback(
+    (project) => {
+      const open = () => {
+        setProjectsOpen(false);
+        applyDoc(project.doc, {
+          message: `Opened “${project.name}” — undo to restore previous work`,
+        });
+      };
+      if (docRef.current.layers.length) {
+        setConfirmDialog({
+          title: `Open “${project.name}”?`,
+          message:
+            'This replaces the current composition with the saved project. You can undo afterwards, but saving the current work first is safer.',
+          confirmLabel: 'Open project',
+          onConfirm: open,
+        });
+        return;
+      }
+      open();
+    },
+    [applyDoc],
+  );
+
+  const handleRestoreBackup = useCallback(
+    (entry) => {
+      if (!entry?.doc) return;
+      const when = Number(entry.savedAt)
+        ? new Date(entry.savedAt).toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+          })
+        : 'an earlier autosave';
+      setConfirmDialog({
+        title: 'Restore the previous version?',
+        message: `This replaces the current composition with the autosave from ${when}. You can undo afterwards.`,
+        confirmLabel: 'Restore version',
+        onConfirm: () => {
+          setProjectsOpen(false);
+          applyDoc(entry.doc, {
+            message: 'Previous version restored — undo to go back',
+          }).then(() => refreshBackup());
+        },
+      });
+    },
+    [applyDoc, refreshBackup],
+  );
 
   const togglePreview = useCallback(() => setPreview((value) => !value), []);
   const openCtr = useCallback(() => setSearchPreviewOpen(true), []);
@@ -495,6 +577,7 @@ export default function App() {
         onNewProject={handleNewProject}
         onOpenProject={handleOpenProject}
         onSaveProject={handleSaveProject}
+        onProjects={openProjects}
         onTemplates={() => setTemplateLibraryOpen(true)}
         saveState={saveState}
         preview={preview}
@@ -607,11 +690,29 @@ export default function App() {
       {exportDialogOpen ? (
         <ExportDialog
           selectedCount={visibleSelectedIds.length}
+          selectionSize={selectionSize}
           exporting={exporting}
           copying={copying}
           onClose={() => setExportDialogOpen(false)}
           onExport={runExport}
           onCopy={copySelection}
+        />
+      ) : null}
+
+      {projectsOpen ? (
+        <ProjectsDialog
+          projects={projects.projects}
+          loading={projects.loading}
+          autosavedAt={autosavedAt}
+          backup={backup}
+          saving={savingProject}
+          onSaveAs={handleSaveProjectAs}
+          onOpen={handleOpenSavedProject}
+          onRename={renameProject}
+          onDuplicate={duplicateProject}
+          onDelete={removeProject}
+          onRestoreBackup={handleRestoreBackup}
+          onClose={() => setProjectsOpen(false)}
         />
       ) : null}
 

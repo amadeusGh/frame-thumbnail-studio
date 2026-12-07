@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Clipboard, Download, Image as ImageIcon, Layers, X } from 'lucide-react';
-import { Segmented } from './ui';
+import { ColorField, Segmented } from './ui';
 import { useFocusTrap } from '../lib/useFocusTrap';
+import { CANVAS_H, CANVAS_W } from '../lib/editor';
+import { defaultExportName, normalizeExportFileName } from '../lib/exportThumbnail';
 
 const FORMATS = [
   { value: 'png', label: 'PNG', hint: 'Lossless, transparency' },
@@ -9,8 +11,15 @@ const FORMATS = [
   { value: 'webp', label: 'WebP', hint: 'Modern compression' },
 ];
 
+const JPG_BACKGROUNDS = [
+  { value: 'white', label: 'White' },
+  { value: 'transparent', label: 'Transparent' },
+  { value: 'custom', label: 'Custom' },
+];
+
 export default function ExportDialog({
   selectedCount,
+  selectionSize,
   exporting,
   copying,
   onClose,
@@ -21,6 +30,9 @@ export default function ExportDialog({
   const [scale, setScale] = useState(1);
   const [quality, setQuality] = useState(92);
   const [scope, setScope] = useState('canvas');
+  const [fileName, setFileName] = useState(defaultExportName);
+  const [jpgBackground, setJpgBackground] = useState('white');
+  const [jpgColor, setJpgColor] = useState('#ffffff');
   const dialogRef = useRef(null);
   useFocusTrap(dialogRef);
 
@@ -32,15 +44,36 @@ export default function ExportDialog({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const selection = scope === 'selection' && selectedCount > 0 ? selectionSize : null;
+  const baseWidth = selection ? selection.w : CANVAS_W;
+  const baseHeight = selection ? selection.h : CANVAS_H;
+  const outputWidth = Math.round(baseWidth * scale);
+  const outputHeight = Math.round(baseHeight * scale);
+  const dimensions = `${outputWidth} × ${outputHeight}`;
+  const requestedBackground =
+    format === 'jpg' && scope === 'selection' ? { mode: jpgBackground, color: jpgColor } : null;
   const options = {
     format,
     scale,
     quality: quality / 100,
     selectedOnly: scope === 'selection',
+    background: requestedBackground,
+    fileName,
   };
   const busy = exporting || copying;
-  const canCopy = format === 'png' && scope === 'canvas';
-  const dimensions = scale === 2 ? '2560 × 1440' : '1280 × 720';
+  const canCopy = !busy;
+  const displayName = normalizeExportFileName(fileName, format);
+  const fullSize = scale === 2 ? '2560 × 1440' : '1280 × 720';
+  const selectionDims = selection
+    ? `${Math.round(selection.w * scale)} × ${Math.round(selection.h * scale)}`
+    : 'Nothing selected';
+
+  const copyOptions = {
+    format: 'png',
+    scale,
+    quality: 1,
+    selectedOnly: scope === 'selection',
+  };
 
   return (
     <div
@@ -71,6 +104,24 @@ export default function ExportDialog({
         </header>
 
         <div className="export-body">
+          <div className="export-section">
+            <span className="export-label">File name</span>
+            <div className="file-name-row">
+              <input
+                className="text-input"
+                value={fileName}
+                maxLength={90}
+                spellCheck={false}
+                aria-label="File name"
+                onChange={(event) => setFileName(event.target.value)}
+              />
+              <span className="file-name-ext">.{format}</span>
+            </div>
+            <span className="hint">
+              Downloads as <b>{displayName}</b>
+            </span>
+          </div>
+
           <div className="export-section">
             <span className="export-label">Format</span>
             <div className="format-grid">
@@ -128,7 +179,7 @@ export default function ExportDialog({
                 <ImageIcon size={15} />
                 <span>
                   <b>Full canvas</b>
-                  <small>{dimensions}</small>
+                  <small>{fullSize}</small>
                 </span>
               </button>
               <button
@@ -142,29 +193,48 @@ export default function ExportDialog({
                   <b>Selection</b>
                   <small>
                     {selectedCount
-                      ? `${selectedCount} ${selectedCount === 1 ? 'layer' : 'layers'}`
+                      ? `${selectedCount} ${selectedCount === 1 ? 'layer' : 'layers'} · ${selectionDims}`
                       : 'Nothing selected'}
                   </small>
                 </span>
               </button>
             </div>
           </div>
+
+          {format === 'jpg' && scope === 'selection' ? (
+            <div className="export-section">
+              <span className="export-label">JPG background</span>
+              <Segmented
+                value={jpgBackground}
+                onChange={setJpgBackground}
+                options={JPG_BACKGROUNDS}
+              />
+              {jpgBackground === 'custom' ? (
+                <ColorField label="Custom color" value={jpgColor} onChange={setJpgColor} />
+              ) : null}
+              {jpgBackground === 'transparent' ? (
+                <span className="hint">
+                  JPG has no alpha channel, so transparent areas turn black.
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <footer className="export-foot">
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={!canCopy || busy}
+            disabled={!canCopy || (scope === 'selection' && !selectedCount)}
             title={
-              canCopy
-                ? 'Copy full canvas as PNG'
-                : 'Clipboard copy is available for full-canvas PNG'
+              scope === 'selection'
+                ? 'Copy the selection as a PNG'
+                : 'Copy the full canvas as a PNG'
             }
-            onClick={() => onCopy({ format: 'png', scale, quality: 1, selectedOnly: false })}
+            onClick={() => onCopy(copyOptions)}
           >
             <Clipboard size={14} />
-            {copying ? 'Copying…' : 'Copy PNG'}
+            {copying ? 'Copying…' : scope === 'selection' ? 'Copy selection' : 'Copy PNG'}
           </button>
           <div className="export-foot-right">
             <span className="export-summary">

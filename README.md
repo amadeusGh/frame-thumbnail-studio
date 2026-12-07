@@ -112,6 +112,9 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 
 - Every change is autosaved to IndexedDB in the current browser.
 - The last project is restored automatically when you reopen the app.
+- A rolling autosave backup keeps a slightly older version; restore it from the project library with one click and a confirmation.
+- The **Projects** library keeps named snapshots with thumbnails, layer counts, and timestamps.
+- Save the current composition under a name, then reopen, rename, duplicate, or delete snapshots. Opening one asks before replacing a non-empty canvas.
 - Google Fonts used by a restored or imported project are loaded automatically.
 - **New**, **Open**, and **Save** project actions live in the top bar.
 - Projects are portable `.json` files with embedded images, so a composition can be backed up or moved to another browser.
@@ -137,11 +140,13 @@ Work is autosaved locally as you edit, so a reload never loses your composition.
 - Exports **PNG**, **JPG**, or **WebP** with a single renderer.
 - Quality slider for JPG and WebP.
 - **1×** (1280 × 720) or **2×** (2560 × 1440) output.
-- Full-canvas export or **selection only**, cropped to the selected layers.
-- Copy the full canvas straight to the clipboard as a PNG.
+- Full-canvas export or **selection only**, cropped to the selected layers, with the exact output dimensions shown before export.
+- Editable download file name; the chosen format is appended automatically and unsafe characters are removed.
+- Copy the full canvas — or just the current selection — straight to the clipboard as a PNG.
+- JPG selection exports let you pick a **white**, **transparent**, or **custom** fill for areas outside the selected layers.
 - Rendering is done with the Canvas 2D API, not a DOM screenshot, so the output is crisp and predictable.
 - Text, shadows, outlines, background plates, image crops, filters, flips, and rounded corners are reproduced in the exported file.
-- Downloads are named with format and date: `frame-thumbnail-YYYY-MM-DD.png`.
+- Default downloads are named `frame-thumbnail-YYYY-MM-DD.png` until you change the file name.
 
 ## Tech stack
 
@@ -203,7 +208,7 @@ non-standard location, point `PLAYWRIGHT_CHROMIUM_PATH` at the executable before
 3. **Add supporting elements.** Upload additional images as stickers or accents, or open the **sticker library** for ready-made arrows, labels, emoji, and bursts. Use **Set as background** to promote any image to a full-canvas layer.
 4. **Arrange the composition.** Drag layers on the canvas, resize with the handles, and use the alignment buttons or arrow keys for precision. Select several layers to align, distribute, or group them.
 5. **Check the preview.** Toggle **Preview** to see the title, avatar, and duration overlay, then switch between Desktop and Mobile 1:1. Open **CTR check** to view the thumbnail at true search-result size, try dark/light and desktop/mobile layouts, and review the checklist.
-6. **Export.** Click **Export**, choose PNG, JPG, or WebP, set the size and quality, then download — or copy the PNG to your clipboard. Use **Save project** if you want a portable `.json` backup.
+6. **Export.** Click **Export**, choose PNG, JPG, or WebP, set the size and quality, name the file, then download — or copy the canvas or selection to your clipboard as a PNG. Use **Projects** for browser snapshots and backup restore, or **Save project** for a portable `.json` backup.
 
 ## Keyboard shortcuts
 
@@ -254,6 +259,7 @@ frame-thumbnail-studio/
 │   │   ├── Inspector.jsx      # Thin router for the inspector panels
 │   │   ├── inspector/         # Text, image, multi-selection, canvas, and layer controls
 │   │   ├── LayersPanel.jsx    # Layer list, drag sorting, groups, keyboard navigation
+│   │   ├── ProjectsDialog.jsx # Saved project snapshots and autosave backup restore
 │   │   ├── SearchResultsPreview.jsx # CTR check: mock search page and checklist
 │   │   ├── StickerLibrary.jsx # Built-in SVG sticker browser
 │   │   ├── TemplateLibrary.jsx # Saved layout templates
@@ -272,7 +278,8 @@ frame-thumbnail-studio/
 │   │   ├── useHistory.js      # Grouped undo/redo store
 │   │   ├── useHotkeys.js      # Global keyboard shortcuts
 │   │   ├── useLayerActions.js # Layer mutations: add, copy, group, align, replace
-│   │   ├── usePersistence.js  # Autosave and restore
+│   │   ├── usePersistence.js  # Autosave, backup, and restore
+│   │   ├── useProjects.js     # Named project snapshot lifecycle
 │   │   └── useTemplates.js    # Template lifecycle
 │   ├── App.jsx                # Application composition and state orchestration
 │   ├── main.jsx               # React entry point

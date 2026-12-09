@@ -18,7 +18,7 @@ import {
   imageFilterCss,
   imagePlacement,
   layerBounds,
-  selectionBounds,
+  selectionArea,
   textShadowCss,
   withAlpha,
 } from '../lib/editor';
@@ -214,7 +214,7 @@ export default function CanvasStage({
 
   const selectedLayers = doc.layers.filter((layer) => selectedIds.includes(layer.id));
   const selectedLayer = selectedLayers.length === 1 ? selectedLayers[0] : null;
-  const multiBounds = selectedLayers.length > 1 ? selectionBounds(selectedLayers) : null;
+  const multiBounds = selectedLayers.length > 1 ? selectionArea(selectedLayers) : null;
   const displayScale = fitScale * zoom;
   const framesCount = doc.layers.length;
 

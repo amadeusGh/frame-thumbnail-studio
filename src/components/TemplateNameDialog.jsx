@@ -76,7 +76,7 @@ export default function TemplateNameDialog({ defaultName = 'My Template', onSave
             <input
               className="text-input"
               value={name}
-              maxLength={50}
+              maxLength={60}
               onChange={(event) => setName(event.target.value)}
               autoFocus
               placeholder="e.g. MrBeast Classic, Tutorial, Review"

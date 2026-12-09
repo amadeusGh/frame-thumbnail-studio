@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { generateTemplateThumb, uid } from './editor';
 import { deleteProjectRecord, loadProjects, saveProjectRecord, sortProjects } from './storage';
 
@@ -22,6 +22,8 @@ async function thumbnailFor(doc) {
 export function useProjects({ notify }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +35,18 @@ export function useProjects({ notify }) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Listen for cross-tab storage changes
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === 'frame.projects.v1' || event.newValue === event.oldValue) return;
+      loadProjects().then((stored) => {
+        setProjects(stored);
+      });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const saveAs = useCallback(
@@ -70,7 +84,7 @@ export function useProjects({ notify }) {
         .trim()
         .slice(0, 60);
       if (!trimmed) return false;
-      const previous = projects;
+      const previous = projectsRef.current;
       const target = previous.find((project) => project.id === id);
       if (!target) return false;
       const next = { ...target, name: trimmed, updatedAt: Date.now() };
@@ -84,12 +98,12 @@ export function useProjects({ notify }) {
       notify(`Renamed to “${trimmed}”`);
       return true;
     },
-    [notify, projects],
+    [notify],
   );
 
   const duplicate = useCallback(
     async (id) => {
-      const target = projects.find((project) => project.id === id);
+      const target = projectsRef.current.find((project) => project.id === id);
       if (!target) return null;
       const now = Date.now();
       const copy = {
@@ -109,12 +123,12 @@ export function useProjects({ notify }) {
       notify(`Duplicated “${target.name}”`);
       return saved;
     },
-    [notify, projects],
+    [notify],
   );
 
   const remove = useCallback(
     async (id) => {
-      const previous = projects;
+      const previous = projectsRef.current;
       const target = previous.find((project) => project.id === id);
       setProjects((current) => current.filter((project) => project.id !== id));
       const ok = await deleteProjectRecord(id);
@@ -126,7 +140,7 @@ export function useProjects({ notify }) {
       notify(target ? `Deleted “${target.name}”` : 'Project deleted');
       return true;
     },
-    [notify, projects],
+    [notify],
   );
 
   return { projects, loading, saveAs, rename, duplicate, remove };

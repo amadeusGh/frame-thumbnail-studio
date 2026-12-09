@@ -551,6 +551,7 @@ export default function App() {
     togglePreview,
     openCtr,
     setHotkeysOpen,
+    openProjects,
     copySelectedLayers: layerActions.copySelectedLayers,
     pasteLayers: layerActions.pasteLayers,
     hasClipboard: layerActions.hasClipboard,

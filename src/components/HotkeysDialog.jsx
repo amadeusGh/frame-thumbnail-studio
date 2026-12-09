@@ -31,6 +31,14 @@ export const HOTKEY_GROUPS = [
     ],
   },
   {
+    title: 'Projects & templates',
+    items: [
+      ['Ctrl Shift P', 'Open Projects library'],
+      ['Ctrl Shift S', 'Save project file (.json)'],
+      ['Ctrl O', 'Open project file (.json)'],
+    ],
+  },
+  {
     title: 'View & tools',
     items: [
       ['?', 'Show this shortcut list'],
@@ -40,8 +48,6 @@ export const HOTKEY_GROUPS = [
       ['Ctrl + / Ctrl -', 'Zoom in and out'],
       ['Ctrl 0', 'Reset zoom'],
       ['Ctrl S', 'Export image'],
-      ['Ctrl Shift S', 'Save project file'],
-      ['Ctrl O', 'Open project file'],
     ],
   },
 ];

@@ -31,6 +31,7 @@ export function useHotkeys({
   togglePreview,
   openCtr,
   setHotkeysOpen,
+  openProjects,
   copySelectedLayers,
   pasteLayers,
   hasClipboard,
@@ -128,6 +129,11 @@ export function useHotkeys({
         handleSaveProject();
         return;
       }
+      if (mod && event.shiftKey && key === 'p') {
+        event.preventDefault();
+        if (openProjects) openProjects();
+        return;
+      }
       if (mod && key === 'o') {
         event.preventDefault();
         handleOpenProject();
@@ -205,6 +211,7 @@ export function useHotkeys({
     openCtr,
     openEyedropperWithCapture,
     openExport,
+    openProjects,
     pasteLayers,
     redo,
     resetZoom,
